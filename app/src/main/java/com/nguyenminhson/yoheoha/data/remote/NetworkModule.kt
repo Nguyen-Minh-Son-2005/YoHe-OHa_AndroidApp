@@ -1,6 +1,7 @@
 package com.nguyenminhson.yoheoha.data.remote
 
 import android.content.Context
+import com.nguyenminhson.yoheoha.BuildConfig
 import com.nguyenminhson.yoheoha.data.session.SessionManager
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -9,9 +10,6 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object NetworkModule {
-
-    // 10.0.2.2 connects from Android Emulator to localhost of development host PC
-    private const val BASE_URL = "http://127.0.0.1:3000/api/v1/"
 
     @Volatile
     private var apiService: YoheOhaApiService? = null
@@ -26,7 +24,11 @@ object NetworkModule {
         val sessionManager = SessionManager(context)
 
         val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
 
         val okHttpClient = OkHttpClient.Builder()
@@ -38,7 +40,7 @@ object NetworkModule {
             .build()
 
         val retrofit = Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(BuildConfig.BASE_URL)
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()

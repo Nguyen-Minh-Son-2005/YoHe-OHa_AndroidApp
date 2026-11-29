@@ -16,6 +16,7 @@ class SessionManager(context: Context) {
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_USER_NICKNAME = "user_nickname"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
     }
 
     fun saveAuthToken(token: String) {
@@ -44,6 +45,14 @@ class SessionManager(context: Context) {
 
     fun isOnboardingCompleted(): Boolean {
         return prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
+    }
+
+    fun isNotificationsEnabled(): Boolean {
+        return prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
     }
 
     fun isLoggedIn(): Boolean {

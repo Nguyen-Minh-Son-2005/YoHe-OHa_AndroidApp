@@ -166,4 +166,73 @@ object ValidationUtils {
             else -> Pair("Béo phì Độ II (Cần lưu ý)", "OBESE_II")
         }
     }
+
+    data class HealthMetricsPreview(
+        val bmi: Float,
+        val bmiCategoryName: String,
+        val bmiCategoryKey: String,
+        val bmr: Int,
+        val tdee: Int,
+        val targetCalories: Int,
+        val waterTargetMl: Int,
+        val stepTarget: Int
+    )
+
+    fun calculateHealthMetricsPreview(
+        age: Int,
+        gender: String,
+        heightCm: Float,
+        weightKg: Float,
+        activityLevel: String
+    ): HealthMetricsPreview {
+        val heightM = heightCm / 100f
+        val rawBmi = if (heightM > 0f) weightKg / (heightM * heightM) else 22.5f
+        val bmiRounded = String.format(Locale.US, "%.1f", rawBmi).toFloat()
+        val (categoryName, categoryKey) = getAsianBmiClassification(bmiRounded)
+
+        val rawBmr = if (gender == "MALE") {
+            (10f * weightKg) + (6.25f * heightCm) - (5f * age) + 5f
+        } else {
+            (10f * weightKg) + (6.25f * heightCm) - (5f * age) - 161f
+        }
+        val bmrRounded = Math.round(rawBmr)
+
+        val multiplier = when (activityLevel) {
+            "SEDENTARY" -> 1.2f
+            "LIGHT" -> 1.375f
+            "MODERATE" -> 1.55f
+            "VERY_ACTIVE" -> 1.725f
+            else -> 1.2f
+        }
+        val tdeeRounded = Math.round(bmrRounded * multiplier)
+
+        // Match Backend ProfileService: keep targetCalories >= BMR during caloric deficit
+        val targetCalories = when (categoryKey) {
+            "UNDERWEIGHT" -> tdeeRounded + 350
+            "OVERWEIGHT" -> maxOf(bmrRounded, tdeeRounded - 300)
+            "OBESE_I" -> maxOf(bmrRounded, tdeeRounded - 400)
+            "OBESE_II" -> maxOf(bmrRounded, tdeeRounded - 500)
+            else -> tdeeRounded
+        }
+
+        val water = (Math.round((weightKg * 35f) / 100f) * 100).coerceIn(1500, 3500)
+        val steps = when (activityLevel) {
+            "SEDENTARY" -> 6000
+            "LIGHT" -> 8000
+            "MODERATE" -> 10000
+            "VERY_ACTIVE" -> 12000
+            else -> 8000
+        }
+
+        return HealthMetricsPreview(
+            bmi = bmiRounded,
+            bmiCategoryName = categoryName,
+            bmiCategoryKey = categoryKey,
+            bmr = bmrRounded,
+            tdee = tdeeRounded,
+            targetCalories = targetCalories,
+            waterTargetMl = water,
+            stepTarget = steps
+        )
+    }
 }

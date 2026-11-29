@@ -83,6 +83,7 @@ class YoheOhaRepository(private val context: Context) {
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         sessionManager.clearSession()
+        db.clearAllTables()
     }
 
     // --- Profile & Onboarding ---
@@ -137,6 +138,8 @@ class YoheOhaRepository(private val context: Context) {
 
                 val progressEntity = DailyProgressEntity.fromDto(today, data.progress)
                 progressDao.insertOrUpdateProgress(progressEntity)
+
+                pruneLocalCacheOlderThan(today)
 
                 Result.success(data)
             } else {
@@ -217,6 +220,23 @@ class YoheOhaRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private suspend fun pruneLocalCacheOlderThan(referenceDateStr: String, retentionDays: Int = 14) {
+        try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val parsedDate = sdf.parse(referenceDateStr) ?: return
+            val cal = Calendar.getInstance().apply {
+                time = parsedDate
+                add(Calendar.DAY_OF_YEAR, -retentionDays)
+            }
+            val cutoffDate = sdf.format(cal.time)
+            taskDao.pruneOldTasks(cutoffDate)
+            quantDao.pruneOldTasks(cutoffDate)
+            progressDao.pruneOldProgress(cutoffDate)
+        } catch (_: Exception) {
+            // Non-fatal cache pruning failure should not break dashboard sync
         }
     }
 }

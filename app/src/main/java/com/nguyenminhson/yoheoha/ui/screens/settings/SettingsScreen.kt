@@ -24,7 +24,9 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var notificationsEnabled by remember { mutableStateOf(true) }
+    var notificationsEnabled by remember {
+        mutableStateOf(viewModel.repository.sessionManager.isNotificationsEnabled())
+    }
 
     Column(
         modifier = modifier
@@ -62,7 +64,10 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = notificationsEnabled,
-                        onCheckedChange = { notificationsEnabled = it },
+                        onCheckedChange = { enabled ->
+                            notificationsEnabled = enabled
+                            viewModel.repository.sessionManager.setNotificationsEnabled(enabled)
+                        },
                         colors = SwitchDefaults.colors(checkedThumbColor = HealthyGreenPrimary)
                     )
                 }

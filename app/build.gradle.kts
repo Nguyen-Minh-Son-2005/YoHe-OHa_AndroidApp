@@ -20,8 +20,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val debugBaseUrl = (project.findProperty("YOHE_DEBUG_BASE_URL") as? String)
+        ?: "http://127.0.0.1:3000/api/v1/"
+    val releaseBaseUrl = (project.findProperty("YOHE_RELEASE_BASE_URL") as? String)
+        ?: "https://api.yoheoha.example.com/api/v1/"
+
     buildTypes {
+        debug {
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
+        }
         release {
+            buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -34,6 +43,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

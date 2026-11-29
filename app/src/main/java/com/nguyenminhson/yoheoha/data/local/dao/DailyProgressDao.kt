@@ -15,4 +15,7 @@ interface DailyProgressDao {
 
     @Query("DELETE FROM daily_progress WHERE date = :date")
     suspend fun clearProgressForDate(date: String)
+
+    @Query("DELETE FROM daily_progress WHERE date < :cutoffDate")
+    suspend fun pruneOldProgress(cutoffDate: String)
 }

@@ -180,6 +180,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             miniEventTimerJob?.cancel()
             repository.logout()
+            _userNickname.value = "Bạn"
             _dashboardUiState.value = DashboardUiState()
             _authUiState.value = AuthUiState()
             _onboardingUiState.value = OnboardingUiState()
@@ -388,61 +389,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val heightCm = s.heightInput.toFloatOrNull() ?: 170f
         val weightKg = s.weightInput.toFloatOrNull() ?: 65f
 
-        val heightM = heightCm / 100f
-        val bmi = if (heightM > 0) weightKg / (heightM * heightM) else 22.5f
-
-        // Asian BMI 5 levels classification (WHO WPRO & Bộ Y Tế VN)
-        val (categoryName, categoryKey) = ValidationUtils.getAsianBmiClassification(bmi)
-
-        // Mifflin-St Jeor formula
-        val bmr = if (s.gender == "MALE") {
-            (10f * weightKg) + (6.25f * heightCm) - (5f * age) + 5f
-        } else {
-            (10f * weightKg) + (6.25f * heightCm) - (5f * age) - 161f
-        }
-
-        val multiplier = when (s.activityLevel) {
-            "SEDENTARY" -> 1.2f
-            "LIGHT" -> 1.375f
-            "MODERATE" -> 1.55f
-            "VERY_ACTIVE" -> 1.725f
-            else -> 1.2f
-        }
-        val tdee = bmr * multiplier
-
-        // Target Calories tailored to BMI level
-        val targetCalories = when (categoryKey) {
-            "UNDERWEIGHT" -> Math.round(tdee + 350).toInt()
-            "OVERWEIGHT" -> Math.round(tdee - 300).toInt()
-            "OBESE_I" -> Math.round(tdee - 400).toInt()
-            "OBESE_II" -> Math.round(tdee - 500).toInt()
-            else -> Math.round(tdee).toInt() // NORMAL
-        }
-
-        // Water calculation (approx 35ml per kg, rounded to 100ml)
-        val water = (Math.round((weightKg * 35f) / 100f) * 100).coerceIn(1500, 3500)
-
-        val steps = when (s.activityLevel) {
-            "SEDENTARY" -> 6000
-            "LIGHT" -> 8000
-            "MODERATE" -> 10000
-            "VERY_ACTIVE" -> 12000
-            else -> 8000
-        }
+        val metrics = ValidationUtils.calculateHealthMetricsPreview(
+            age = age,
+            gender = s.gender,
+            heightCm = heightCm,
+            weightKg = weightKg,
+            activityLevel = s.activityLevel
+        )
 
         _onboardingUiState.update {
             it.copy(
                 age = age,
                 heightCm = heightCm,
                 weightKg = weightKg,
-                bmi = String.format(java.util.Locale.US, "%.1f", bmi).toFloat(),
-                bmiCategory = categoryName,
-                bmiCategoryKey = categoryKey,
-                bmr = Math.round(bmr).toFloat(),
-                tdee = Math.round(tdee).toFloat(),
-                targetCalories = targetCalories,
-                waterTargetMl = water,
-                stepTarget = steps
+                bmi = metrics.bmi,
+                bmiCategory = metrics.bmiCategoryName,
+                bmiCategoryKey = metrics.bmiCategoryKey,
+                bmr = metrics.bmr.toFloat(),
+                tdee = metrics.tdee.toFloat(),
+                targetCalories = metrics.targetCalories,
+                waterTargetMl = metrics.waterTargetMl,
+                stepTarget = metrics.stepTarget
             )
         }
     }

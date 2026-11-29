@@ -31,7 +31,7 @@ fun ProfileScreen(
 ) {
     val nickname by viewModel.userNickname.collectAsState()
     val onboardingState by viewModel.onboardingUiState.collectAsState()
-    val email = viewModel.repository.sessionManager.getUserEmail() ?: "son@yoheoha.local"
+    val email = viewModel.repository.sessionManager.getUserEmail().orEmpty()
 
     Column(
         modifier = modifier
@@ -77,11 +77,13 @@ fun ProfileScreen(
                     color = TextPrimary
                 )
 
-                Text(
-                    text = email,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
+                if (email.isNotBlank()) {
+                    Text(
+                        text = email,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
             }
         }
 

@@ -21,4 +21,7 @@ interface QuantitativeDao {
 
     @Query("DELETE FROM quantitative_tasks WHERE taskDate = :date")
     suspend fun clearTasksForDate(date: String)
+
+    @Query("DELETE FROM quantitative_tasks WHERE taskDate < :cutoffDate AND isPendingSync = 0")
+    suspend fun pruneOldTasks(cutoffDate: String)
 }
