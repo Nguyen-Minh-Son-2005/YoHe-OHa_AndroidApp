@@ -8,7 +8,7 @@ import com.nguyenminhson.yoheoha.data.model.QuantitativeTaskDto
 data class QuantitativeEntity(
     @PrimaryKey val id: String,
     val taskType: String,
-    val taskName: String,
+    val taskName: String?,
     val currentValue: Int,
     val targetValue: Int,
     val unit: String,

@@ -17,7 +17,7 @@ import com.nguyenminhson.yoheoha.data.local.entity.TaskEntity
         QuantitativeEntity::class,
         DailyProgressEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

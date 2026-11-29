@@ -178,6 +178,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout(onNavigateToAuth: () -> Unit) {
         viewModelScope.launch {
+            miniEventTimerJob?.cancel()
             repository.logout()
             _dashboardUiState.value = DashboardUiState()
             _authUiState.value = AuthUiState()
@@ -198,12 +199,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun prepareEditProfile() {
+        _onboardingUiState.update { it.copy(currentStep = 1, errorMessage = null) }
         viewModelScope.launch {
             val result = repository.getProfile()
             if (result.isSuccess && result.getOrNull() != null) {
                 syncProfileToUiState(result.getOrNull()!!)
             }
-            _onboardingUiState.update { it.copy(currentStep = 1, errorMessage = null) }
         }
     }
 
@@ -228,9 +229,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ageInput = profile.age.toString(),
                 age = profile.age,
                 gender = profile.gender,
-                heightInput = if (profile.heightCm > 0) profile.heightCm.toInt().toString() else "",
+                heightInput = if (profile.heightCm > 0) {
+                    if (profile.heightCm % 1f == 0f) profile.heightCm.toInt().toString() else profile.heightCm.toString()
+                } else "",
                 heightCm = profile.heightCm,
-                weightInput = if (profile.weightKg > 0) profile.weightKg.toInt().toString() else "",
+                weightInput = if (profile.weightKg > 0) {
+                    if (profile.weightKg % 1f == 0f) profile.weightKg.toInt().toString() else profile.weightKg.toString()
+                } else "",
                 weightKg = profile.weightKg,
                 activityLevel = profile.activityLevel,
                 wakeTimeInput = profile.wakeTime,
@@ -537,6 +542,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun applyProgressUpdate(
+        state: DashboardUiState,
+        progress: ProgressDto?
+    ): DashboardUiState {
+        if (progress == null) return state
+        return state.copy(
+            progressRate = progress.completionRate,
+            totalPointsEarned = progress.totalPointsEarned,
+            totalMaxPoints = progress.totalMaxPoints,
+            vaultPoints = progress.eventVaultPoints,
+            isVaultUnlocked = progress.isVaultUnlocked
+        )
+    }
+
     fun checkTask(taskId: String) {
         viewModelScope.launch {
             val result = repository.checkMainTask(taskId)
@@ -546,13 +565,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         " 💥 NỔ HŨ QUỸ ĐIỂM! Bạn nhận thêm +${res.vaultPointsReleased} điểm từ Lì xì/Rương!"
                     } else ""
 
-                    _dashboardUiState.update {
-                        it.copy(
+                    _dashboardUiState.update { state ->
+                        val updatedTasks = state.mainTasks.map { existing ->
+                            if (existing.id == res.task.id) res.task else existing
+                        }
+                        applyProgressUpdate(state, res.updatedProgress).copy(
+                            mainTasks = updatedTasks,
                             snackbarMessage = "${res.message}$bonusText",
                             justUnlockedVault = res.justUnlockedVault
                         )
                     }
-                    loadDashboard()
                 },
                 onFailure = { err ->
                     _dashboardUiState.update {
@@ -569,10 +591,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.incrementQuantitative(waterTaskId, customAmount)
             result.fold(
                 onSuccess = { res ->
-                    _dashboardUiState.update {
-                        it.copy(snackbarMessage = "+$customAmount ml nước! ${res.message}")
+                    _dashboardUiState.update { state ->
+                        applyProgressUpdate(state, res.updatedProgress).copy(
+                            waterTask = res.task,
+                            snackbarMessage = "+$customAmount ml nước! ${res.message}"
+                        )
                     }
-                    loadDashboard()
                 },
                 onFailure = { err ->
                     _dashboardUiState.update { it.copy(snackbarMessage = err.message ?: "Lỗi thêm nước") }
@@ -587,10 +611,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.incrementQuantitative(stepsTaskId, customAmount)
             result.fold(
                 onSuccess = { res ->
-                    _dashboardUiState.update {
-                        it.copy(snackbarMessage = "+$customAmount bước! ${res.message}")
+                    _dashboardUiState.update { state ->
+                        applyProgressUpdate(state, res.updatedProgress).copy(
+                            stepsTask = res.task,
+                            snackbarMessage = "+$customAmount bước! ${res.message}"
+                        )
                     }
-                    loadDashboard()
                 },
                 onFailure = { err ->
                     _dashboardUiState.update { it.copy(snackbarMessage = err.message ?: "Lỗi cập nhật bước chân") }
@@ -604,14 +630,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.completeMiniEvent(eventId)
             result.fold(
                 onSuccess = { res ->
-                    _dashboardUiState.update {
-                        it.copy(
+                    miniEventTimerJob?.cancel()
+                    _dashboardUiState.update { state ->
+                        val baseState = applyProgressUpdate(state, res.updatedProgress)
+                        baseState.copy(
                             snackbarMessage = "🎉 Hoàn thành Mini Event! Điểm (+${res.pointsAwarded}) đã được tích vào Quỹ Lì xì/Rương kho báu!",
                             activeMiniEvent = null,
-                            miniEventRemainingSeconds = 0
+                            miniEventRemainingSeconds = 0,
+                            vaultPoints = res.updatedProgress?.eventVaultPoints ?: res.vaultTotal
                         )
                     }
-                    loadDashboard()
                 },
                 onFailure = { err ->
                     _dashboardUiState.update { it.copy(snackbarMessage = err.message ?: "Lỗi hoàn thành mini event") }

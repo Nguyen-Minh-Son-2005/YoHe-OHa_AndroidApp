@@ -26,8 +26,12 @@ class YoheOhaRepository(private val context: Context) {
     private val progressDao = db.dailyProgressDao()
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private val isoUtcFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
 
     fun getTodayString(): String = dateFormat.format(Date())
+    private fun getIsoTimestampNow(): String = isoUtcFormat.format(Date())
 
     // --- Local DB Flows (Offline-First) ---
     fun getLocalTasks(date: String = getTodayString()): Flow<List<TaskEntity>> =
@@ -86,7 +90,7 @@ class YoheOhaRepository(private val context: Context) {
         try {
             val response = apiService.getProfile()
             if (response.isSuccessful) {
-                val profile = response.body()?.profile
+                val profile = response.body()?.getResolvedProfile()
                 if (profile != null) {
                     sessionManager.setOnboardingCompleted(true)
                 }
@@ -102,8 +106,8 @@ class YoheOhaRepository(private val context: Context) {
     suspend fun saveProfile(request: ProfileRequest): Result<ProfileDto> = withContext(Dispatchers.IO) {
         try {
             val response = apiService.upsertProfile(request)
-            if (response.isSuccessful && response.body()?.profile != null) {
-                val profile = response.body()!!.profile!!
+            val profile = response.body()?.getResolvedProfile()
+            if (response.isSuccessful && profile != null) {
                 sessionManager.setOnboardingCompleted(true)
                 Result.success(profile)
             } else {
@@ -146,12 +150,18 @@ class YoheOhaRepository(private val context: Context) {
 
     suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.checkTask(taskId)
+            val req = CheckTaskRequest(
+                clientTime = getIsoTimestampNow(),
+                clientEventId = UUID.randomUUID().toString()
+            )
+            val response = apiService.checkTask(taskId, req)
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
                 taskDao.insertOrUpdateTask(TaskEntity.fromDto(data.task))
-                // Refresh dashboard in background to ensure all points & vault stay synced
-                fetchTodayDashboard()
+                data.updatedProgress?.let { progress ->
+                    val progressDate = data.task.taskDate.ifBlank { getTodayString() }
+                    progressDao.insertOrUpdateProgress(DailyProgressEntity.fromDto(progressDate, progress))
+                }
                 Result.success(data)
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Check nhiệm vụ thất bại"
@@ -164,11 +174,18 @@ class YoheOhaRepository(private val context: Context) {
 
     suspend fun incrementQuantitative(taskId: String, amount: Int? = null): Result<IncrementQuantitativeResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.incrementQuantitative(taskId, IncrementQuantitativeRequest(amount))
+            val req = IncrementQuantitativeRequest(
+                amount = amount,
+                clientEventId = UUID.randomUUID().toString()
+            )
+            val response = apiService.incrementQuantitative(taskId, req)
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
                 quantDao.insertOrUpdateTask(QuantitativeEntity.fromDto(data.task))
-                fetchTodayDashboard()
+                data.updatedProgress?.let { progress ->
+                    val progressDate = data.task.taskDate.ifBlank { getTodayString() }
+                    progressDao.insertOrUpdateProgress(DailyProgressEntity.fromDto(progressDate, progress))
+                }
                 Result.success(data)
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Cập nhật định lượng thất bại"
@@ -181,11 +198,18 @@ class YoheOhaRepository(private val context: Context) {
 
     suspend fun completeMiniEvent(eventId: String): Result<CompleteMiniEventResponse> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.completeMiniEvent(eventId)
+            val req = CompleteMiniEventRequest(
+                clientTime = getIsoTimestampNow(),
+                clientEventId = UUID.randomUUID().toString()
+            )
+            val response = apiService.completeMiniEvent(eventId, req)
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
                 taskDao.insertOrUpdateTask(TaskEntity.fromDto(data.task))
-                fetchTodayDashboard()
+                data.updatedProgress?.let { progress ->
+                    val progressDate = data.task.taskDate.ifBlank { getTodayString() }
+                    progressDao.insertOrUpdateProgress(DailyProgressEntity.fromDto(progressDate, progress))
+                }
                 Result.success(data)
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Hoàn thành mini event thất bại"

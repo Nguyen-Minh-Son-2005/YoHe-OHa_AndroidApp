@@ -98,10 +98,11 @@ fun MiniEventBanner(
                 fontSize = 15.sp
             )
 
-            if (!event.description.isNullOrBlank()) {
+            val tipText = event.displayTip
+            if (!tipText.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = event.description,
+                    text = tipText,
                     color = TextSecondary,
                     fontSize = 13.sp,
                     lineHeight = 17.sp

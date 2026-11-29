@@ -41,7 +41,7 @@ data class TaskEntity(
         fun fromDto(dto: MainTaskDto, isPendingSync: Boolean = false): TaskEntity = TaskEntity(
             id = dto.id,
             taskName = dto.taskName,
-            description = dto.description,
+            description = dto.displayTip,
             taskType = dto.taskType,
             category = dto.category,
             startTime = dto.startTime,

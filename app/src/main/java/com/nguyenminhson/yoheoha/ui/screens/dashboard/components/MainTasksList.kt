@@ -87,8 +87,9 @@ fun MainTaskCard(
 ) {
     val categoryIcon: ImageVector = when (task.category) {
         "WAKE" -> Icons.Default.WbSunny
-        "BREAKFAST" -> Icons.Default.Restaurant
+        "MEAL", "BREAKFAST" -> Icons.Default.Restaurant
         "LUNCH" -> Icons.Default.LunchDining
+        "REST" -> Icons.Default.Hotel
         "EXERCISE" -> Icons.Default.FitnessCenter
         "DINNER" -> Icons.Default.DinnerDining
         "SLEEP" -> Icons.Default.Bedtime

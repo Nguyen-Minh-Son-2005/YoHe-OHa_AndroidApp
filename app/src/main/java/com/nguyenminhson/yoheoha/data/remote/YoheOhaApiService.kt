@@ -21,20 +21,21 @@ interface YoheOhaApiService {
     @GET("dashboard/today")
     suspend fun getTodayDashboard(): Response<DashboardResponse>
 
-    @POST("dashboard/tasks/{id}/check")
+    @POST("tasks/{id}/check")
     suspend fun checkTask(
         @Path("id") taskId: String,
-        @Query("clientTime") clientTime: String? = null
+        @Body body: CheckTaskRequest = CheckTaskRequest()
     ): Response<CheckTaskResponse>
 
-    @POST("dashboard/quantitative/{id}/increment")
+    @POST("quantitative/{id}/increment")
     suspend fun incrementQuantitative(
         @Path("id") taskId: String,
         @Body body: IncrementQuantitativeRequest = IncrementQuantitativeRequest()
     ): Response<IncrementQuantitativeResponse>
 
-    @POST("dashboard/mini-events/{id}/complete")
+    @POST("mini-events/{id}/complete")
     suspend fun completeMiniEvent(
-        @Path("id") eventId: String
+        @Path("id") eventId: String,
+        @Body body: CompleteMiniEventRequest = CompleteMiniEventRequest()
     ): Response<CompleteMiniEventResponse>
 }

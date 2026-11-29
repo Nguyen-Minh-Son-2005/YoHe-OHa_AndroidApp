@@ -3,90 +3,111 @@ package com.nguyenminhson.yoheoha.data.model
 import com.google.gson.annotations.SerializedName
 
 data class SystemMessageDto(
-    @SerializedName("greeting") val greeting: String,
-    @SerializedName("content") val content: String,
+    @SerializedName("greeting") val greeting: String = "",
+    @SerializedName("content") val content: String = "",
     @SerializedName("category") val category: String? = null,
     @SerializedName("timeSlot") val timeSlot: String? = null
 )
 
 data class ProgressDto(
-    @SerializedName("mainTaskPoints") val mainTaskPoints: Int,
-    @SerializedName("quantitativePoints") val quantitativePoints: Int,
-    @SerializedName("eventVaultPoints") val eventVaultPoints: Int,
-    @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean,
-    @SerializedName("completionRate") val completionRate: Float,
-    @SerializedName("totalPointsEarned") val totalPointsEarned: Int,
-    @SerializedName("totalMaxPoints") val totalMaxPoints: Int
+    @SerializedName("mainTaskPoints") val mainTaskPoints: Int = 0,
+    @SerializedName("quantitativePoints") val quantitativePoints: Int = 0,
+    @SerializedName("eventVaultPoints") val eventVaultPoints: Int = 0,
+    @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean = false,
+    @SerializedName("completionRate") val completionRate: Float = 0f,
+    @SerializedName("totalPointsEarned") val totalPointsEarned: Int = 0,
+    @SerializedName("totalMaxPoints") val totalMaxPoints: Int = 0
+)
+
+data class TaskMetadataDto(
+    @SerializedName("tip") val tip: String? = null
 )
 
 data class MainTaskDto(
-    @SerializedName("id") val id: String,
-    @SerializedName("taskName") val taskName: String,
+    @SerializedName("id") val id: String = "",
+    @SerializedName("title") val taskName: String = "",
     @SerializedName("description") val description: String? = null,
-    @SerializedName("taskType") val taskType: String, // MAIN, MINI_EVENT
-    @SerializedName("category") val category: String, // WAKE, BREAKFAST, LUNCH, EXERCISE, DINNER, SLEEP
-    @SerializedName("startTime") val startTime: String, // HH:mm
-    @SerializedName("endTime") val endTime: String, // HH:mm
-    @SerializedName("bufferMinutes") val bufferMinutes: Int,
-    @SerializedName("basePoints") val basePoints: Int,
-    @SerializedName("status") val status: String, // UPCOMING, ONGOING, COMPLETED, MISSED
-    @SerializedName("taskDate") val taskDate: String,
+    @SerializedName("metadata") val metadata: TaskMetadataDto? = null,
+    @SerializedName("taskType") val taskType: String = "MAIN", // MAIN, MINI_EVENT
+    @SerializedName("category") val category: String = "", // MEAL, REST, EXERCISE, SLEEP
+    @SerializedName("startTime") val startTime: String = "", // HH:mm
+    @SerializedName("endTime") val endTime: String = "", // HH:mm
+    @SerializedName("bufferMinutes") val bufferMinutes: Int = 30,
+    @SerializedName("basePoints") val basePoints: Int = 10,
+    @SerializedName("status") val status: String = "UPCOMING", // UPCOMING, ONGOING, COMPLETED, MISSED
+    @SerializedName("taskDate") val taskDate: String = "",
     @SerializedName("durationMinutes") val durationMinutes: Int? = null,
     @SerializedName("remainingSeconds") val remainingSeconds: Int? = null
-)
+) {
+    val displayTip: String?
+        get() = description?.takeIf { it.isNotBlank() } ?: metadata?.tip
+}
 
 data class QuantitativeTaskDto(
-    @SerializedName("id") val id: String,
-    @SerializedName("taskType") val taskType: String, // WATER, STEPS
-    @SerializedName("taskName") val taskName: String,
-    @SerializedName("currentValue") val currentValue: Int,
-    @SerializedName("targetValue") val targetValue: Int,
-    @SerializedName("unit") val unit: String, // ml, bước
-    @SerializedName("stepIncrement") val stepIncrement: Int,
-    @SerializedName("maxPoints") val maxPoints: Int,
-    @SerializedName("pointsEarned") val pointsEarned: Int,
-    @SerializedName("percentage") val percentage: Int,
-    @SerializedName("taskDate") val taskDate: String
+    @SerializedName("id") val id: String = "",
+    @SerializedName("metricType") val taskType: String = "", // WATER, STEPS
+    @SerializedName("taskName") val taskName: String? = null,
+    @SerializedName("currentValue") val currentValue: Int = 0,
+    @SerializedName("targetValue") val targetValue: Int = 0,
+    @SerializedName("unit") val unit: String = "", // ml, steps
+    @SerializedName("stepIncrement") val stepIncrement: Int = 200,
+    @SerializedName("maxPoints") val maxPoints: Int = 20,
+    @SerializedName("pointsEarned") val pointsEarned: Int = 0,
+    @SerializedName("percentage") val percentage: Int = 0,
+    @SerializedName("taskDate") val taskDate: String = ""
 )
 
 data class DashboardResponse(
-    @SerializedName("date") val date: String,
-    @SerializedName("currentTime") val currentTime: String,
-    @SerializedName("message") val message: SystemMessageDto,
-    @SerializedName("progress") val progress: ProgressDto,
-    @SerializedName("quantitativeTasks") val quantitativeTasks: List<QuantitativeTaskDto>,
-    @SerializedName("mainTasks") val mainTasks: List<MainTaskDto>,
-    @SerializedName("miniEvents") val miniEvents: List<MainTaskDto>
+    @SerializedName("date") val date: String = "",
+    @SerializedName("currentTime") val currentTime: String = "",
+    @SerializedName("message") val message: SystemMessageDto = SystemMessageDto(),
+    @SerializedName("progress") val progress: ProgressDto = ProgressDto(),
+    @SerializedName("quantitativeTasks") val quantitativeTasks: List<QuantitativeTaskDto> = emptyList(),
+    @SerializedName("mainTasks") val mainTasks: List<MainTaskDto> = emptyList(),
+    @SerializedName("miniEvents") val miniEvents: List<MainTaskDto> = emptyList()
+)
+
+data class CheckTaskRequest(
+    @SerializedName("clientTime") val clientTime: String? = null,
+    @SerializedName("clientEventId") val clientEventId: String? = null
 )
 
 data class CheckTaskResponse(
-    @SerializedName("message") val message: String,
-    @SerializedName("pointsAwarded") val pointsAwarded: Int,
-    @SerializedName("checkType") val checkType: String,
-    @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean,
-    @SerializedName("justUnlockedVault") val justUnlockedVault: Boolean,
-    @SerializedName("vaultPointsReleased") val vaultPointsReleased: Int,
-    @SerializedName("task") val task: MainTaskDto
+    @SerializedName("message") val message: String = "",
+    @SerializedName("pointsAwarded") val pointsAwarded: Int = 0,
+    @SerializedName("checkType") val checkType: String = "",
+    @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean = false,
+    @SerializedName("justUnlockedVault") val justUnlockedVault: Boolean = false,
+    @SerializedName("vaultPointsReleased") val vaultPointsReleased: Int = 0,
+    @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
+    @SerializedName("task") val task: MainTaskDto,
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
 )
 
 data class IncrementQuantitativeRequest(
-    @SerializedName("amount") val amount: Int? = null
+    @SerializedName("amount") val amount: Int? = null,
+    @SerializedName("clientEventId") val clientEventId: String? = null
 )
 
 data class IncrementQuantitativeResponse(
-    @SerializedName("message") val message: String,
-    @SerializedName("increment") val increment: Int,
-    @SerializedName("currentValue") val currentValue: Int,
-    @SerializedName("targetValue") val targetValue: Int,
-    @SerializedName("percentage") val percentage: Int,
-    @SerializedName("pointsEarned") val pointsEarned: Int,
-    @SerializedName("pointsAwarded") val pointsAwarded: Int,
-    @SerializedName("task") val task: QuantitativeTaskDto
+    @SerializedName("message") val message: String = "",
+    @SerializedName("pointsDiff") val pointsDiff: Int = 0,
+    @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
+    @SerializedName("task") val task: QuantitativeTaskDto,
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
+)
+
+data class CompleteMiniEventRequest(
+    @SerializedName("clientTime") val clientTime: String? = null,
+    @SerializedName("clientEventId") val clientEventId: String? = null
 )
 
 data class CompleteMiniEventResponse(
-    @SerializedName("message") val message: String,
-    @SerializedName("pointsAwarded") val pointsAwarded: Int,
-    @SerializedName("vaultTotal") val vaultTotal: Int,
-    @SerializedName("task") val task: MainTaskDto
+    @SerializedName("message") val message: String = "",
+    @SerializedName("pointsAwarded") val pointsAwarded: Int = 0,
+    @SerializedName("eventVaultPoints") val vaultTotal: Int = 0,
+    @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean = false,
+    @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
+    @SerializedName("task") val task: MainTaskDto,
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
 )
