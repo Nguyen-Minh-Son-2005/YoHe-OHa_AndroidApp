@@ -54,7 +54,10 @@ fun DailyDashboardScreen(
                     totalPoints = state.totalPointsEarned,
                     maxPoints = state.totalMaxPoints,
                     isRefreshing = state.isRefreshing,
-                    onRefresh = { viewModel.loadDashboard(isPullToRefresh = true) }
+                    onRefresh = {
+                        sessionViewModel.ensureProfileLoaded()
+                        viewModel.loadDashboard(isPullToRefresh = true)
+                    }
                 )
             }
 

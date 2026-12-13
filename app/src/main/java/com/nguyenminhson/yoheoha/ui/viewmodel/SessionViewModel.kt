@@ -49,6 +49,12 @@ class SessionViewModel(
     private val _profileUiState = MutableStateFlow(ProfileUiState())
     val profileUiState: StateFlow<ProfileUiState> = _profileUiState.asStateFlow()
 
+    private val _isProfileLoading = MutableStateFlow(false)
+    val isProfileLoading: StateFlow<Boolean> = _isProfileLoading.asStateFlow()
+
+    private val _profileLoadError = MutableStateFlow<String?>(null)
+    val profileLoadError: StateFlow<String?> = _profileLoadError.asStateFlow()
+
     private val _sessionExpiredMessage = MutableStateFlow<String?>(null)
     val sessionExpiredMessage: StateFlow<String?> = _sessionExpiredMessage.asStateFlow()
 
@@ -69,13 +75,26 @@ class SessionViewModel(
     fun isLoggedIn(): Boolean = authRepository.isLoggedIn()
     fun isOnboardingCompleted(): Boolean = profileRepository.isOnboardingCompleted()
 
+    fun ensureProfileLoaded() {
+        if (isLoggedIn() && _currentProfile.value == null && !_isProfileLoading.value) {
+            loadUserProfile()
+        }
+    }
+
     fun loadUserProfile() {
+        if (_isProfileLoading.value) return
         viewModelScope.launch {
+            _isProfileLoading.value = true
+            _profileLoadError.value = null
             val result = profileRepository.getProfile()
             val profile = result.getOrNull()
             if (result.isSuccess && profile != null) {
                 onProfileSaved(profile)
+            } else if (result.isFailure) {
+                _profileLoadError.value =
+                    result.exceptionOrNull()?.message ?: "Không tải được hồ sơ cá nhân"
             }
+            _isProfileLoading.value = false
         }
     }
 
@@ -94,6 +113,7 @@ class SessionViewModel(
     }
 
     fun onProfileSaved(profile: ProfileDto) {
+        _profileLoadError.value = null
         _currentProfile.value = profile
         _profileUiState.value = mapProfileToUiState(profile)
     }
@@ -120,6 +140,8 @@ class SessionViewModel(
         _userEmail.value = ""
         _currentProfile.value = null
         _profileUiState.value = ProfileUiState()
+        _isProfileLoading.value = false
+        _profileLoadError.value = null
         _sessionExpiredMessage.value = expiredMessage
     }
 

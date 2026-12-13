@@ -10,12 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.ui.components.MetricRow
@@ -31,7 +33,14 @@ fun ProfileScreen(
 ) {
     val nickname by sessionViewModel.userNickname.collectAsState()
     val email by sessionViewModel.userEmail.collectAsState()
+    val currentProfile by sessionViewModel.currentProfile.collectAsState()
+    val isProfileLoading by sessionViewModel.isProfileLoading.collectAsState()
+    val profileLoadError by sessionViewModel.profileLoadError.collectAsState()
     val profileState by sessionViewModel.profileUiState.collectAsState()
+
+    LaunchedEffect(Unit) {
+        sessionViewModel.ensureProfileLoaded()
+    }
 
     Column(
         modifier = modifier
@@ -88,6 +97,47 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        if (currentProfile == null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (isProfileLoading) {
+                        CircularProgressIndicator(color = HealthyGreenPrimary)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Đang tải hồ sơ cá nhân...",
+                            color = TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        Text(
+                            text = profileLoadError ?: "Chưa tải được thông tin hồ sơ từ máy chủ.",
+                            color = TextSecondary,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = { sessionViewModel.loadUserProfile() },
+                            colors = ButtonDefaults.buttonColors(containerColor = HealthyGreenPrimary),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Thử tải lại hồ sơ")
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
 
         // Metrics Section
         Card(

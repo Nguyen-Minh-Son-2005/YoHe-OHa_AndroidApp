@@ -116,6 +116,11 @@ fun YoheOhaApp(
             val onboardingViewModel: OnboardingViewModel = viewModel(
                 factory = OnboardingViewModel.provideFactory(container)
             )
+            LaunchedEffect(Unit) {
+                if (sessionViewModel.isOnboardingCompleted()) {
+                    sessionViewModel.ensureProfileLoaded()
+                }
+            }
             LaunchedEffect(currentProfile) {
                 onboardingViewModel.syncFromProfileIfAvailable(currentProfile)
             }
