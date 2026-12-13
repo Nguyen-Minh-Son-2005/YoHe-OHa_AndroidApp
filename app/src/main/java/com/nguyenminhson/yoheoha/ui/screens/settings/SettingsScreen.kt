@@ -16,17 +16,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.ui.theme.*
-import com.nguyenminhson.yoheoha.ui.viewmodel.MainViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SessionViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SettingsViewModel
 
 @Composable
 fun SettingsScreen(
-    viewModel: MainViewModel,
+    settingsViewModel: SettingsViewModel,
+    sessionViewModel: SessionViewModel,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var notificationsEnabled by remember {
-        mutableStateOf(viewModel.repository.sessionManager.isNotificationsEnabled())
-    }
+    val notificationsEnabled by settingsViewModel.notificationsEnabled.collectAsState()
 
     Column(
         modifier = modifier
@@ -65,8 +65,7 @@ fun SettingsScreen(
                     Switch(
                         checked = notificationsEnabled,
                         onCheckedChange = { enabled ->
-                            notificationsEnabled = enabled
-                            viewModel.repository.sessionManager.setNotificationsEnabled(enabled)
+                            settingsViewModel.setNotificationsEnabled(enabled)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = HealthyGreenPrimary)
                     )
@@ -115,7 +114,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.weight(1f))
 
         OutlinedButton(
-            onClick = { viewModel.logout(onLogout) },
+            onClick = { sessionViewModel.logout(onLogout) },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red)

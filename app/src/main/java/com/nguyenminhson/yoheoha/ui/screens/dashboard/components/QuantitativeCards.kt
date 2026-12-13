@@ -47,6 +47,7 @@ fun QuantitativeCards(
             // --- WATER CARD ---
             val waterCurrent = waterTask?.currentValue ?: 0
             val waterTarget = waterTask?.targetValue ?: 2000
+            val waterStep = (waterTask?.stepIncrement ?: 200).coerceAtLeast(1)
             val waterPercent = if (waterTarget > 0) ((waterCurrent.toFloat() / waterTarget) * 100).toInt() else 0
             val animatedWaterProgress by animateFloatAsState(
                 targetValue = (waterCurrent.toFloat() / waterTarget).coerceIn(0f, 1f),
@@ -117,7 +118,7 @@ fun QuantitativeCards(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
-                        onClick = { onAddWater(200) },
+                        onClick = { onAddWater(waterStep) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = WaterBlue),
                         shape = RoundedCornerShape(10.dp),
@@ -125,7 +126,7 @@ fun QuantitativeCards(
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("+200ml", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("+${waterStep}ml", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -133,6 +134,7 @@ fun QuantitativeCards(
             // --- STEPS CARD ---
             val stepsCurrent = stepsTask?.currentValue ?: 0
             val stepsTarget = stepsTask?.targetValue ?: 6000
+            val stepsStep = (stepsTask?.stepIncrement ?: 500).coerceAtLeast(1)
             val stepsPercent = if (stepsTarget > 0) ((stepsCurrent.toFloat() / stepsTarget) * 100).toInt() else 0
             val animatedStepsProgress by animateFloatAsState(
                 targetValue = (stepsCurrent.toFloat() / stepsTarget).coerceIn(0f, 1f),
@@ -203,7 +205,7 @@ fun QuantitativeCards(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
-                        onClick = { onAddSteps(500) },
+                        onClick = { onAddSteps(stepsStep) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = StepsOrange),
                         shape = RoundedCornerShape(10.dp),
@@ -211,7 +213,7 @@ fun QuantitativeCards(
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("+500 bước", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("+${stepsStep} bước", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

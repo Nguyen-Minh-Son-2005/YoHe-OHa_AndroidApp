@@ -1,7 +1,9 @@
 package com.nguyenminhson.yoheoha.ui.util
 
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.LocalDate
+import java.time.Period
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.regex.Pattern
 
 object ValidationUtils {
@@ -53,21 +55,13 @@ object ValidationUtils {
 
     // --- Onboarding / Health Metrics Validation ---
 
-    fun calculateAge(birthDateStr: String): Int? {
+    fun calculateAge(birthDateStr: String, referenceDate: LocalDate = LocalDate.now()): Int? {
         val trimmed = birthDateStr.trim()
         if (trimmed.isEmpty()) return null
         return try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val birth = sdf.parse(trimmed) ?: return null
-            val birthCal = Calendar.getInstance().apply { time = birth }
-            val nowCal = Calendar.getInstance()
-
-            var age = nowCal.get(Calendar.YEAR) - birthCal.get(Calendar.YEAR)
-            if (nowCal.get(Calendar.DAY_OF_YEAR) < birthCal.get(Calendar.DAY_OF_YEAR)) {
-                age--
-            }
-            age
-        } catch (e: Exception) {
+            val birth = LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE)
+            Period.between(birth, referenceDate).years
+        } catch (_: Exception) {
             null
         }
     }
@@ -86,13 +80,33 @@ object ValidationUtils {
     fun formatDisplayDate(dateStr: String?): String {
         if (dateStr.isNullOrBlank()) return ""
         return try {
-            val inFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val outFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-            val date = inFormat.parse(dateStr)
-            if (date != null) outFormat.format(date) else dateStr
-        } catch (e: Exception) {
+            val parsed = LocalDate.parse(dateStr.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
+            parsed.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        } catch (_: Exception) {
             dateStr
         }
+    }
+
+    fun sanitizeDecimalInput(input: String, maxDecimals: Int = 1): String {
+        val normalized = input.replace(',', '.')
+        val sb = StringBuilder()
+        var hasDot = false
+        var decimalsAfterDot = 0
+        for (ch in normalized) {
+            when {
+                ch.isDigit() -> {
+                    if (!hasDot || decimalsAfterDot < maxDecimals) {
+                        sb.append(ch)
+                        if (hasDot) decimalsAfterDot++
+                    }
+                }
+                ch == '.' && !hasDot && sb.isNotEmpty() -> {
+                    hasDot = true
+                    sb.append(ch)
+                }
+            }
+        }
+        return sb.toString()
     }
 
     fun validateHeight(heightStr: String): String? {
@@ -100,8 +114,8 @@ object ValidationUtils {
         if (trimmed.isEmpty()) return "Vui lòng nhập chiều cao"
         val h = trimmed.toFloatOrNull() ?: return "Chiều cao không hợp lệ"
         return when {
-            h < 100f -> "Chiều cao thực tế tối thiểu từ 100 cm"
-            h > 230f -> "Chiều cao thực tế tối đa đến 230 cm"
+            h < 50f -> "Chiều cao thực tế tối thiểu từ 50 cm"
+            h > 250f -> "Chiều cao thực tế tối đa đến 250 cm"
             else -> null
         }
     }
@@ -111,8 +125,8 @@ object ValidationUtils {
         if (trimmed.isEmpty()) return "Vui lòng nhập cân nặng"
         val w = trimmed.toFloatOrNull() ?: return "Cân nặng không hợp lệ"
         return when {
-            w < 30f -> "Cân nặng thực tế tối thiểu từ 30 kg"
-            w > 250f -> "Cân nặng thực tế tối đa đến 250 kg"
+            w < 20f -> "Cân nặng thực tế tối thiểu từ 20 kg"
+            w > 300f -> "Cân nặng thực tế tối đa đến 300 kg"
             else -> null
         }
     }
@@ -125,35 +139,58 @@ object ValidationUtils {
         } else null
     }
 
-    // Circadian Rhythm Healthy Check:
-    // Dậy trước 07:30 (từ 04:00 đến 07:30)
-    // Ngủ trước 01:00 (từ 21:00 đến 01:00 đêm)
+    private fun parseMinutesOfDay(timeStr: String): Int {
+        val parts = timeStr.trim().split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
+
+    fun calculateSleepDurationMinutes(wakeTime: String, sleepTime: String): Int? {
+        if (validateTime(wakeTime) != null || validateTime(sleepTime) != null) return null
+        val wakeMinutes = parseMinutesOfDay(wakeTime)
+        val sleepMinutes = parseMinutesOfDay(sleepTime)
+        return if (wakeMinutes >= sleepMinutes) {
+            wakeMinutes - sleepMinutes
+        } else {
+            (1440 - sleepMinutes) + wakeMinutes
+        }
+    }
+
+    // Hard validation: only block missing/invalid time, identical times, or extreme duration (<4h or >14h)
     fun validateSchedule(wakeTime: String, sleepTime: String): String? {
         val wakeErr = validateTime(wakeTime, "Giờ thức dậy")
         if (wakeErr != null) return wakeErr
         val sleepErr = validateTime(sleepTime, "Giờ đi ngủ")
         if (sleepErr != null) return sleepErr
 
-        val wakeParts = wakeTime.split(":").map { it.toInt() }
-        val wakeMinutes = wakeParts[0] * 60 + wakeParts[1]
-
-        val sleepParts = sleepTime.split(":").map { it.toInt() }
-        val sleepMinutes = sleepParts[0] * 60 + sleepParts[1]
-
-        // 1. Wake time check: Must be <= 07:30 (450 mins) and >= 04:00 (240 mins)
-        if (wakeMinutes > 7 * 60 + 30 && wakeMinutes <= 12 * 60) {
-            return "🌿 Để cơ thể đón ánh nắng sớm và trao đổi chất tốt nhất, bạn hãy thức dậy trước 07:30 sáng nhé!"
-        }
-
-        // 2. Sleep time check: Must NOT be between 01:01 AM and 04:00 AM (61 to 240 mins)
-        if (sleepMinutes in 61..240) {
-            return "🌿 Giấc ngủ sâu từ 23:00 đến 01:00 đêm giúp gan thận giải độc và phục hồi tốt nhất. Bạn hãy đi ngủ trước 01:00 đêm nhé!"
-        }
-
         if (wakeTime.trim() == sleepTime.trim()) {
             return "Giờ thức dậy và giờ đi ngủ không được trùng nhau"
         }
+
+        val durationMins = calculateSleepDurationMinutes(wakeTime, sleepTime) ?: return null
+        if (durationMins < 4 * 60 || durationMins > 14 * 60) {
+            return "Thời lượng ngủ cần nằm trong khoảng từ 4 đến 14 tiếng mỗi ngày"
+        }
         return null
+    }
+
+    // Soft circadian advisory: guides healthy sleep habits without blocking profile save
+    fun getScheduleAdvisory(wakeTime: String, sleepTime: String): String? {
+        if (validateSchedule(wakeTime, sleepTime) != null) return null
+        val wakeMinutes = parseMinutesOfDay(wakeTime)
+        val sleepMinutes = parseMinutesOfDay(sleepTime)
+        val durationMins = calculateSleepDurationMinutes(wakeTime, sleepTime) ?: return null
+
+        val tips = mutableListOf<String>()
+        if (sleepMinutes in 61..240) {
+            tips.add("Giấc ngủ sâu từ 23:00 đến 01:00 giúp phục hồi tốt nhất — bạn hãy cố gắng đi ngủ trước 01:00 nhé!")
+        }
+        if (wakeMinutes in (7 * 60 + 31) until (20 * 60)) {
+            tips.add("Thức dậy trước 07:30 sáng giúp đón ánh nắng sớm và tối ưu nhịp sinh học.")
+        }
+        if (durationMins < 6 * 60 || durationMins > 10 * 60) {
+            tips.add("Thời lượng ngủ khuyến nghị cho đa số người trưởng thành là 7–9 tiếng mỗi ngày.")
+        }
+        return if (tips.isEmpty()) null else "🌿 ${tips.joinToString(" ")}"
     }
 
     // Asian BMI 5 levels classification (WHO WPRO & Bộ Y Tế VN)

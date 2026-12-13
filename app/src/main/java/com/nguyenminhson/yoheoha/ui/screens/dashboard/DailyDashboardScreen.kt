@@ -12,15 +12,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.nguyenminhson.yoheoha.ui.screens.dashboard.components.*
 import com.nguyenminhson.yoheoha.ui.theme.ScreenBackground
-import com.nguyenminhson.yoheoha.ui.viewmodel.MainViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.DashboardViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SessionViewModel
 
 @Composable
 fun DailyDashboardScreen(
-    viewModel: MainViewModel,
+    viewModel: DashboardViewModel,
+    sessionViewModel: SessionViewModel,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.dashboardUiState.collectAsState()
-    val nickname by viewModel.userNickname.collectAsState()
+    val nickname by sessionViewModel.userNickname.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 

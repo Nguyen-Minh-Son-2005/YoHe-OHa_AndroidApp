@@ -2,13 +2,18 @@ package com.nguyenminhson.yoheoha.data.session
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.Interceptor
-import okhttp3.Response
 
 class SessionManager(context: Context) {
 
-    private val prefs: SharedPreferences =
+    private val authPrefs: SharedPreferences =
         context.getSharedPreferences("yohe_oha_session", Context.MODE_PRIVATE)
+
+    private val settingsPrefs: SharedPreferences =
+        context.getSharedPreferences("yohe_oha_settings", Context.MODE_PRIVATE)
 
     companion object {
         private const val KEY_AUTH_TOKEN = "auth_token"
@@ -17,50 +22,60 @@ class SessionManager(context: Context) {
         private const val KEY_USER_NICKNAME = "user_nickname"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+
+        private val _sessionExpiredEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val sessionExpiredEvents: SharedFlow<Unit> = _sessionExpiredEvents.asSharedFlow()
     }
 
     fun saveAuthToken(token: String) {
-        prefs.edit().putString(KEY_AUTH_TOKEN, token).apply()
+        authPrefs.edit().putString(KEY_AUTH_TOKEN, token).apply()
     }
 
     fun getAuthToken(): String? {
-        return prefs.getString(KEY_AUTH_TOKEN, null)
+        return authPrefs.getString(KEY_AUTH_TOKEN, null)
     }
 
     fun saveUser(id: String, email: String, nickname: String) {
-        prefs.edit()
+        authPrefs.edit()
             .putString(KEY_USER_ID, id)
             .putString(KEY_USER_EMAIL, email)
             .putString(KEY_USER_NICKNAME, nickname)
             .apply()
     }
 
-    fun getUserId(): String? = prefs.getString(KEY_USER_ID, null)
-    fun getUserNickname(): String? = prefs.getString(KEY_USER_NICKNAME, "Bạn")
-    fun getUserEmail(): String? = prefs.getString(KEY_USER_EMAIL, null)
+    fun getUserId(): String? = authPrefs.getString(KEY_USER_ID, null)
+    fun getUserNickname(): String? = authPrefs.getString(KEY_USER_NICKNAME, "Bạn")
+    fun getUserEmail(): String? = authPrefs.getString(KEY_USER_EMAIL, null)
 
     fun setOnboardingCompleted(completed: Boolean) {
-        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+        authPrefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
     }
 
     fun isOnboardingCompleted(): Boolean {
-        return prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        return authPrefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
+        settingsPrefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
     }
 
     fun isNotificationsEnabled(): Boolean {
-        return prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        return if (settingsPrefs.contains(KEY_NOTIFICATIONS_ENABLED)) {
+            settingsPrefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        } else {
+            authPrefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        }
     }
 
     fun isLoggedIn(): Boolean {
         return !getAuthToken().isNullOrBlank()
     }
 
+    /**
+     * Clears authentication and user session state while keeping device-level settings intact.
+     */
     fun clearSession() {
-        prefs.edit().clear().apply()
+        authPrefs.edit().clear().apply()
     }
 
     fun getAuthInterceptor(): Interceptor {
@@ -68,10 +83,16 @@ class SessionManager(context: Context) {
             val original = chain.request()
             val token = getAuthToken()
             val requestBuilder = original.newBuilder()
-            if (!token.isNullOrBlank()) {
+            val hasToken = !token.isNullOrBlank()
+            if (hasToken) {
                 requestBuilder.header("Authorization", "Bearer $token")
             }
-            chain.proceed(requestBuilder.build())
+            val response = chain.proceed(requestBuilder.build())
+            if (response.code == 401 && hasToken && !original.url.encodedPath.contains("/auth/")) {
+                clearSession()
+                _sessionExpiredEvents.tryEmit(Unit)
+            }
+            response
         }
     }
 }

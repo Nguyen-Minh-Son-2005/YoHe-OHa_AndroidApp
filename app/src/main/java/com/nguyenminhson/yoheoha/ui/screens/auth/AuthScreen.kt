@@ -18,15 +18,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nguyenminhson.yoheoha.data.model.ProfileDto
 import com.nguyenminhson.yoheoha.ui.theme.*
 import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
-import com.nguyenminhson.yoheoha.ui.viewmodel.MainViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.AuthViewModel
 
 @Composable
 fun AuthScreen(
-    viewModel: MainViewModel,
-    onNavigateToMain: () -> Unit,
-    onNavigateToOnboarding: () -> Unit
+    viewModel: AuthViewModel,
+    onNavigateToMain: (nickname: String, email: String, profile: ProfileDto?) -> Unit,
+    onNavigateToOnboarding: (nickname: String, email: String) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Login, 1: Register
     val authState by viewModel.authUiState.collectAsState()
@@ -276,12 +277,16 @@ fun AuthScreen(
                     Button(
                         onClick = {
                             if (selectedTab == 0) {
-                                viewModel.login(email, password) { destination ->
-                                    if (destination == "main") onNavigateToMain() else onNavigateToOnboarding()
+                                viewModel.login(email, password) { resNickname, resEmail, profile ->
+                                    if (profile != null) {
+                                        onNavigateToMain(resNickname, resEmail, profile)
+                                    } else {
+                                        onNavigateToOnboarding(resNickname, resEmail)
+                                    }
                                 }
                             } else {
-                                viewModel.register(nickname, email, password, confirmPassword) {
-                                    onNavigateToOnboarding()
+                                viewModel.register(nickname, email, password, confirmPassword) { resNickname, resEmail ->
+                                    onNavigateToOnboarding(resNickname, resEmail)
                                 }
                             }
                         },

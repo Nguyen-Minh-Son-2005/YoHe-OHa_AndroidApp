@@ -18,20 +18,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nguyenminhson.yoheoha.ui.screens.onboarding.MetricRow
+import com.nguyenminhson.yoheoha.ui.components.MetricRow
 import com.nguyenminhson.yoheoha.ui.theme.*
 import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
-import com.nguyenminhson.yoheoha.ui.viewmodel.MainViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SessionViewModel
 
 @Composable
 fun ProfileScreen(
-    viewModel: MainViewModel,
+    sessionViewModel: SessionViewModel,
     onNavigateToEditProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val nickname by viewModel.userNickname.collectAsState()
-    val onboardingState by viewModel.onboardingUiState.collectAsState()
-    val email = viewModel.repository.sessionManager.getUserEmail().orEmpty()
+    val nickname by sessionViewModel.userNickname.collectAsState()
+    val email by sessionViewModel.userEmail.collectAsState()
+    val profileState by sessionViewModel.profileUiState.collectAsState()
 
     Column(
         modifier = modifier
@@ -104,24 +104,24 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val birthDateFormatted = ValidationUtils.formatDisplayDate(onboardingState.birthDateInput)
+                val birthDateFormatted = ValidationUtils.formatDisplayDate(profileState.birthDateInput)
                 val birthAndAge = if (birthDateFormatted.isNotEmpty()) {
-                    "$birthDateFormatted (${onboardingState.age} tuổi)"
-                } else if (onboardingState.age > 0) {
-                    "${onboardingState.age} tuổi"
+                    "$birthDateFormatted (${profileState.age} tuổi)"
+                } else if (profileState.age > 0) {
+                    "${profileState.age} tuổi"
                 } else {
                     "Chưa thiết lập"
                 }
 
                 MetricRow("Ngày sinh & Tuổi", birthAndAge, TextPrimary)
-                MetricRow("BMI (Chuẩn Châu Á)", "${onboardingState.bmi} • ${onboardingState.bmiCategory}", HealthyGreenPrimary)
-                MetricRow("BMR (Cơ bản)", "${onboardingState.bmr.toInt()} kcal", Color(0xFFE65100))
-                MetricRow("TDEE (Năng lượng tiêu hao)", "${onboardingState.tdee.toInt()} kcal", Color(0xFFD81B60))
-                if (onboardingState.targetCalories > 0) {
-                    MetricRow("Mục tiêu Calorie", "${onboardingState.targetCalories} kcal", Color(0xFF2E7D32))
+                MetricRow("BMI (Chuẩn Châu Á)", "${profileState.bmi} • ${profileState.bmiCategory}", HealthyGreenPrimary)
+                MetricRow("BMR (Cơ bản)", "${profileState.bmr.toInt()} kcal", Color(0xFFE65100))
+                MetricRow("TDEE (Năng lượng tiêu hao)", "${profileState.tdee.toInt()} kcal", Color(0xFFD81B60))
+                if (profileState.targetCalories > 0) {
+                    MetricRow("Mục tiêu Calorie", "${profileState.targetCalories} kcal", Color(0xFF2E7D32))
                 }
-                MetricRow("Mục tiêu nước", "${onboardingState.waterTargetMl} ml", WaterBlue)
-                MetricRow("Mục tiêu bước", "${onboardingState.stepTarget} bước", StepsOrange)
+                MetricRow("Mục tiêu nước", "${profileState.waterTargetMl} ml", WaterBlue)
+                MetricRow("Mục tiêu bước", "${profileState.stepTarget} bước", StepsOrange)
             }
         }
 
@@ -142,10 +142,10 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                MetricRow("Giờ thức dậy", onboardingState.wakeTime, TextPrimary)
-                MetricRow("Bắt đầu đi làm / đi học", onboardingState.workStartTime, TextPrimary)
-                MetricRow("Tan học / làm về đến nhà", onboardingState.workEndTime, TextPrimary)
-                MetricRow("Giờ đi ngủ", onboardingState.sleepTime, TextPrimary)
+                MetricRow("Giờ thức dậy", profileState.wakeTime, TextPrimary)
+                MetricRow("Bắt đầu đi làm / đi học", profileState.workStartTime, TextPrimary)
+                MetricRow("Tan học / làm về đến nhà", profileState.workEndTime, TextPrimary)
+                MetricRow("Giờ đi ngủ", profileState.sleepTime, TextPrimary)
             }
         }
 
@@ -153,7 +153,6 @@ fun ProfileScreen(
 
         OutlinedButton(
             onClick = {
-                viewModel.prepareEditProfile()
                 onNavigateToEditProfile()
             },
             modifier = Modifier.fillMaxWidth(),

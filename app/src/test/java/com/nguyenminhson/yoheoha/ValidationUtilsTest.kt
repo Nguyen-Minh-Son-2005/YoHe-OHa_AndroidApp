@@ -25,11 +25,38 @@ class ValidationUtilsTest {
     }
 
     @Test
-    fun validateSchedule_enforcesHealthyCircadianWindows() {
+    fun validateSchedule_blocksInvalidDurationAndUsesSoftAdvisoryForCircadian() {
         assertNull(ValidationUtils.validateSchedule("06:30", "22:30"))
-        assertNotNull(ValidationUtils.validateSchedule("08:30", "22:30"))
-        assertNotNull(ValidationUtils.validateSchedule("06:30", "02:30"))
+        assertNull(ValidationUtils.getScheduleAdvisory("06:30", "22:30"))
+
+        // Late wake / late sleep allowed (soft advisory only)
+        assertNull(ValidationUtils.validateSchedule("08:30", "23:30"))
+        assertNotNull(ValidationUtils.getScheduleAdvisory("08:30", "23:30"))
+
+        assertNull(ValidationUtils.validateSchedule("09:00", "02:30"))
+        assertNotNull(ValidationUtils.getScheduleAdvisory("09:00", "02:30"))
+
+        // Hard blocks: identical times or unreasonable sleep duration (<4h or >14h)
         assertNotNull(ValidationUtils.validateSchedule("06:30", "06:30"))
+        assertNotNull(ValidationUtils.validateSchedule("02:00", "23:30")) // 2.5h sleep
+        assertNotNull(ValidationUtils.validateSchedule("16:00", "23:00")) // 17h sleep
+    }
+
+    @Test
+    fun heightWeightAndDecimalSanitization_matchBackendBounds() {
+        assertNull(ValidationUtils.validateHeight("50"))
+        assertNull(ValidationUtils.validateHeight("250"))
+        assertNotNull(ValidationUtils.validateHeight("49.9"))
+        assertNotNull(ValidationUtils.validateHeight("250.1"))
+
+        assertNull(ValidationUtils.validateWeight("20"))
+        assertNull(ValidationUtils.validateWeight("54.5"))
+        assertNull(ValidationUtils.validateWeight("300"))
+        assertNotNull(ValidationUtils.validateWeight("19.9"))
+        assertNotNull(ValidationUtils.validateWeight("300.1"))
+
+        assertEquals("54.5", ValidationUtils.sanitizeDecimalInput("54,5"))
+        assertEquals("54.5", ValidationUtils.sanitizeDecimalInput("abc54..58"))
     }
 
     @Test

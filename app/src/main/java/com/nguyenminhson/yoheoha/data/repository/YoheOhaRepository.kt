@@ -1,53 +1,63 @@
 package com.nguyenminhson.yoheoha.data.repository
 
-import android.content.Context
 import com.nguyenminhson.yoheoha.data.local.AppDatabase
 import com.nguyenminhson.yoheoha.data.local.entity.DailyProgressEntity
 import com.nguyenminhson.yoheoha.data.local.entity.QuantitativeEntity
 import com.nguyenminhson.yoheoha.data.local.entity.TaskEntity
 import com.nguyenminhson.yoheoha.data.model.*
-import com.nguyenminhson.yoheoha.data.remote.NetworkModule
+import com.nguyenminhson.yoheoha.data.remote.ApiErrorParser
 import com.nguyenminhson.yoheoha.data.remote.YoheOhaApiService
 import com.nguyenminhson.yoheoha.data.session.SessionManager
+import com.nguyenminhson.yoheoha.util.TimeUtils
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.UUID
 
-class YoheOhaRepository(private val context: Context) {
-
-    private val apiService: YoheOhaApiService = NetworkModule.getApiService(context)
-    private val db: AppDatabase = AppDatabase.getDatabase(context)
-    val sessionManager: SessionManager = SessionManager(context)
+class YoheOhaRepository(
+    private val apiService: YoheOhaApiService,
+    private val db: AppDatabase,
+    private val sessionManager: SessionManager,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : AuthRepository, ProfileRepository, DashboardRepository, SettingsRepository {
 
     private val taskDao = db.taskDao()
     private val quantDao = db.quantitativeDao()
     private val progressDao = db.dailyProgressDao()
 
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    private val isoUtcFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    override val sessionExpiredEvents: SharedFlow<Unit>
+        get() = SessionManager.sessionExpiredEvents
 
-    fun getTodayString(): String = dateFormat.format(Date())
-    private fun getIsoTimestampNow(): String = isoUtcFormat.format(Date())
+    override fun getTodayString(): String = TimeUtils.getEffectiveDate()
+    private fun getIsoTimestampNow(): String = TimeUtils.getIsoUtcNow()
+
+    override fun isLoggedIn(): Boolean = sessionManager.isLoggedIn()
+    override fun getUserNickname(): String = sessionManager.getUserNickname() ?: "Bạn"
+    override fun getUserEmail(): String = sessionManager.getUserEmail().orEmpty()
+
+    override fun isOnboardingCompleted(): Boolean = sessionManager.isOnboardingCompleted()
+    override fun setOnboardingCompleted(completed: Boolean) = sessionManager.setOnboardingCompleted(completed)
+
+    override fun isNotificationsEnabled(): Boolean = sessionManager.isNotificationsEnabled()
+    override fun setNotificationsEnabled(enabled: Boolean) = sessionManager.setNotificationsEnabled(enabled)
 
     // --- Local DB Flows (Offline-First) ---
-    fun getLocalTasks(date: String = getTodayString()): Flow<List<TaskEntity>> =
+    override fun getLocalTasks(date: String): Flow<List<TaskEntity>> =
         taskDao.getTasksForDate(date)
 
-    fun getLocalMiniEvents(date: String = getTodayString()): Flow<List<TaskEntity>> =
+    override fun getLocalMiniEvents(date: String): Flow<List<TaskEntity>> =
         taskDao.getMiniEventsForDate(date)
 
-    fun getLocalQuantitative(date: String = getTodayString()): Flow<List<QuantitativeEntity>> =
+    override fun getLocalQuantitative(date: String): Flow<List<QuantitativeEntity>> =
         quantDao.getQuantitativeTasksForDate(date)
 
-    fun getLocalProgress(date: String = getTodayString()): Flow<DailyProgressEntity?> =
+    override fun getLocalProgress(date: String): Flow<DailyProgressEntity?> =
         progressDao.getProgressForDate(date)
 
     // --- Authentication ---
-    suspend fun register(request: RegisterRequest): Result<AuthResponse> = withContext(Dispatchers.IO) {
+    override suspend fun register(request: RegisterRequest): Result<AuthResponse> = withContext(ioDispatcher) {
         try {
             val response = apiService.register(request)
             if (response.isSuccessful && response.body() != null) {
@@ -56,15 +66,14 @@ class YoheOhaRepository(private val context: Context) {
                 sessionManager.saveUser(body.user.id, body.user.email, body.user.nickname)
                 Result.success(body)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Đăng ký không thành công"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Đăng ký không thành công")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun login(request: LoginRequest): Result<AuthResponse> = withContext(Dispatchers.IO) {
+    override suspend fun login(request: LoginRequest): Result<AuthResponse> = withContext(ioDispatcher) {
         try {
             val response = apiService.login(request)
             if (response.isSuccessful && response.body() != null) {
@@ -73,21 +82,20 @@ class YoheOhaRepository(private val context: Context) {
                 sessionManager.saveUser(body.user.id, body.user.email, body.user.nickname)
                 Result.success(body)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Đăng nhập thất bại"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Đăng nhập thất bại")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun logout() = withContext(Dispatchers.IO) {
+    override suspend fun logout() = withContext(ioDispatcher) {
         sessionManager.clearSession()
         db.clearAllTables()
     }
 
     // --- Profile & Onboarding ---
-    suspend fun getProfile(): Result<ProfileDto?> = withContext(Dispatchers.IO) {
+    override suspend fun getProfile(): Result<ProfileDto?> = withContext(ioDispatcher) {
         try {
             val response = apiService.getProfile()
             if (response.isSuccessful) {
@@ -97,14 +105,14 @@ class YoheOhaRepository(private val context: Context) {
                 }
                 Result.success(profile)
             } else {
-                Result.failure(Exception("Không lấy được hồ sơ cá nhân"))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Không lấy được hồ sơ cá nhân")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun saveProfile(request: ProfileRequest): Result<ProfileDto> = withContext(Dispatchers.IO) {
+    override suspend fun saveProfile(request: ProfileRequest): Result<ProfileDto> = withContext(ioDispatcher) {
         try {
             val response = apiService.upsertProfile(request)
             val profile = response.body()?.getResolvedProfile()
@@ -112,8 +120,7 @@ class YoheOhaRepository(private val context: Context) {
                 sessionManager.setOnboardingCompleted(true)
                 Result.success(profile)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Lưu hồ sơ thất bại"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Lưu hồ sơ thất bại")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -121,7 +128,7 @@ class YoheOhaRepository(private val context: Context) {
     }
 
     // --- Dashboard & Sync ---
-    suspend fun fetchTodayDashboard(): Result<DashboardResponse> = withContext(Dispatchers.IO) {
+    override suspend fun fetchTodayDashboard(): Result<DashboardResponse> = withContext(ioDispatcher) {
         try {
             val response = apiService.getTodayDashboard()
             if (response.isSuccessful && response.body() != null) {
@@ -143,15 +150,14 @@ class YoheOhaRepository(private val context: Context) {
 
                 Result.success(data)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Không tải được dữ liệu hôm nay"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Không tải được dữ liệu hôm nay")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> = withContext(Dispatchers.IO) {
+    override suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> = withContext(ioDispatcher) {
         try {
             val req = CheckTaskRequest(
                 clientTime = getIsoTimestampNow(),
@@ -167,15 +173,14 @@ class YoheOhaRepository(private val context: Context) {
                 }
                 Result.success(data)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Check nhiệm vụ thất bại"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Check nhiệm vụ thất bại")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun incrementQuantitative(taskId: String, amount: Int? = null): Result<IncrementQuantitativeResponse> = withContext(Dispatchers.IO) {
+    override suspend fun incrementQuantitative(taskId: String, amount: Int?): Result<IncrementQuantitativeResponse> = withContext(ioDispatcher) {
         try {
             val req = IncrementQuantitativeRequest(
                 amount = amount,
@@ -191,15 +196,14 @@ class YoheOhaRepository(private val context: Context) {
                 }
                 Result.success(data)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Cập nhật định lượng thất bại"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Cập nhật định lượng thất bại")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun completeMiniEvent(eventId: String): Result<CompleteMiniEventResponse> = withContext(Dispatchers.IO) {
+    override suspend fun completeMiniEvent(eventId: String): Result<CompleteMiniEventResponse> = withContext(ioDispatcher) {
         try {
             val req = CompleteMiniEventRequest(
                 clientTime = getIsoTimestampNow(),
@@ -215,8 +219,7 @@ class YoheOhaRepository(private val context: Context) {
                 }
                 Result.success(data)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Hoàn thành mini event thất bại"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(ApiErrorParser.parse(response, "Hoàn thành mini event thất bại")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -225,13 +228,7 @@ class YoheOhaRepository(private val context: Context) {
 
     private suspend fun pruneLocalCacheOlderThan(referenceDateStr: String, retentionDays: Int = 14) {
         try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val parsedDate = sdf.parse(referenceDateStr) ?: return
-            val cal = Calendar.getInstance().apply {
-                time = parsedDate
-                add(Calendar.DAY_OF_YEAR, -retentionDays)
-            }
-            val cutoffDate = sdf.format(cal.time)
+            val cutoffDate = TimeUtils.minusDays(referenceDateStr, retentionDays.toLong()) ?: return
             taskDao.pruneOldTasks(cutoffDate)
             quantDao.pruneOldTasks(cutoffDate)
             progressDao.pruneOldProgress(cutoffDate)

@@ -22,7 +22,9 @@ import com.nguyenminhson.yoheoha.ui.screens.profile.ProfileScreen
 import com.nguyenminhson.yoheoha.ui.screens.schedule.ScheduleScreen
 import com.nguyenminhson.yoheoha.ui.screens.settings.SettingsScreen
 import com.nguyenminhson.yoheoha.ui.theme.*
-import com.nguyenminhson.yoheoha.ui.viewmodel.MainViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.DashboardViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SessionViewModel
+import com.nguyenminhson.yoheoha.ui.viewmodel.SettingsViewModel
 
 sealed class NavigationTab(val route: String, val title: String, val icon: ImageVector) {
     object Dashboard : NavigationTab("dashboard", "Nhiệm vụ", Icons.Default.CheckCircle)
@@ -33,12 +35,21 @@ sealed class NavigationTab(val route: String, val title: String, val icon: Image
 
 @Composable
 fun MainScaffold(
-    viewModel: MainViewModel,
+    sessionViewModel: SessionViewModel,
+    dashboardViewModel: DashboardViewModel,
+    settingsViewModel: SettingsViewModel,
     onNavigateToOnboarding: () -> Unit,
     onNavigateToAuth: () -> Unit
 ) {
     var currentTab by remember { mutableStateOf<NavigationTab>(NavigationTab.Dashboard) }
     var isBottomBarVisible by remember { mutableStateOf(true) }
+    val currentProfile by sessionViewModel.currentProfile.collectAsState()
+
+    LaunchedEffect(currentProfile) {
+        if (currentProfile != null) {
+            dashboardViewModel.loadDashboard()
+        }
+    }
 
     val tabs = listOf(
         NavigationTab.Dashboard,
@@ -94,19 +105,22 @@ fun MainScaffold(
                 .padding(innerPadding)
         ) {
             when (currentTab) {
-                NavigationTab.Dashboard -> DailyDashboardScreen(viewModel = viewModel)
+                NavigationTab.Dashboard -> DailyDashboardScreen(
+                    viewModel = dashboardViewModel,
+                    sessionViewModel = sessionViewModel
+                )
                 NavigationTab.Schedule -> ScheduleScreen()
                 NavigationTab.Profile -> ProfileScreen(
-                    viewModel = viewModel,
+                    sessionViewModel = sessionViewModel,
                     onNavigateToEditProfile = onNavigateToOnboarding
                 )
                 NavigationTab.Settings -> SettingsScreen(
-                    viewModel = viewModel,
+                    settingsViewModel = settingsViewModel,
+                    sessionViewModel = sessionViewModel,
                     onLogout = onNavigateToAuth
                 )
             }
 
-            // Quick toggle button to collapse/expand Bottom Navigation Bar (cuộn ra thu vào tùy ý)
             SmallFloatingActionButton(
                 onClick = { isBottomBarVisible = !isBottomBarVisible },
                 modifier = Modifier
