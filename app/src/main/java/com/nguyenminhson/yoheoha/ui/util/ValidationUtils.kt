@@ -204,6 +204,16 @@ object ValidationUtils {
         }
     }
 
+    const val CHRONIC_MEDICAL_WARNING =
+        "Do có bệnh lý nền mãn tính, hệ thống áp dụng chế độ Sống lành mạnh an toàn và khuyến nghị bạn tham khảo bác sĩ trước khi thay đổi chế độ ăn hoặc tập luyện."
+
+    data class CalorieSplitPreview(
+        val breakfast: Int,
+        val lunch: Int,
+        val dinner: Int,
+        val snack: Int
+    )
+
     data class HealthMetricsPreview(
         val bmi: Float,
         val bmiCategoryName: String,
@@ -212,20 +222,65 @@ object ValidationUtils {
         val tdee: Int,
         val targetCalories: Int,
         val waterTargetMl: Int,
-        val stepTarget: Int
+        val stepTarget: Int,
+        val recommendedHealthMode: String,
+        val effectiveHealthMode: String,
+        val medicalWarning: String?,
+        val calorieSplit: CalorieSplitPreview
     )
+
+    fun recommendHealthMode(bmi: Float): String {
+        return when {
+            bmi < 18.5f -> "WEIGHT_GAIN"
+            bmi < 23.0f -> "HEALTHY_NEUTRAL"
+            else -> "WEIGHT_LOSS"
+        }
+    }
+
+    fun resolveEffectiveHealthMode(
+        requestedMode: String?,
+        hasChronicCondition: Boolean
+    ): Pair<String, String?> {
+        if (hasChronicCondition) {
+            return Pair("HEALTHY_NEUTRAL", CHRONIC_MEDICAL_WARNING)
+        }
+        val normalized = if (requestedMode == "FAT_LOSS") "WEIGHT_LOSS" else requestedMode
+        val valid = setOf("HEALTHY_NEUTRAL", "WEIGHT_LOSS", "WEIGHT_GAIN", "GYM")
+        val mode = if (normalized != null && normalized in valid) normalized else "HEALTHY_NEUTRAL"
+        return Pair(mode, null)
+    }
+
+    fun calculateCalorieSplit(
+        targetCalories: Int,
+        effectiveHealthMode: String
+    ): CalorieSplitPreview {
+        if (effectiveHealthMode == "GYM") {
+            val breakfast = Math.round(targetCalories * 0.25f)
+            val lunch = Math.round(targetCalories * 0.35f)
+            val snack = Math.round(targetCalories * 0.15f)
+            val dinner = maxOf(0, targetCalories - breakfast - lunch - snack)
+            return CalorieSplitPreview(breakfast, lunch, dinner, snack)
+        }
+        val breakfast = Math.round(targetCalories * 0.30f)
+        val lunch = Math.round(targetCalories * 0.40f)
+        val dinner = maxOf(0, targetCalories - breakfast - lunch)
+        return CalorieSplitPreview(breakfast, lunch, dinner, 0)
+    }
 
     fun calculateHealthMetricsPreview(
         age: Int,
         gender: String,
         heightCm: Float,
         weightKg: Float,
-        activityLevel: String
+        activityLevel: String,
+        healthMode: String? = null,
+        hasChronicCondition: Boolean = false
     ): HealthMetricsPreview {
         val heightM = heightCm / 100f
         val rawBmi = if (heightM > 0f) weightKg / (heightM * heightM) else 22.5f
         val bmiRounded = String.format(Locale.US, "%.1f", rawBmi).toFloat()
         val (categoryName, categoryKey) = getAsianBmiClassification(bmiRounded)
+        val recommendedMode = recommendHealthMode(bmiRounded)
 
         val rawBmr = if (gender == "MALE") {
             (10f * weightKg) + (6.25f * heightCm) - (5f * age) + 5f
@@ -243,14 +298,35 @@ object ValidationUtils {
         }
         val tdeeRounded = Math.round(bmrRounded * multiplier)
 
-        // Match Backend ProfileService: keep targetCalories >= BMR during caloric deficit
-        val targetCalories = when (categoryKey) {
-            "UNDERWEIGHT" -> tdeeRounded + 350
-            "OVERWEIGHT" -> maxOf(bmrRounded, tdeeRounded - 300)
-            "OBESE_I" -> maxOf(bmrRounded, tdeeRounded - 400)
-            "OBESE_II" -> maxOf(bmrRounded, tdeeRounded - 500)
-            else -> tdeeRounded
+        val (effectiveMode, medicalWarning) = resolveEffectiveHealthMode(
+            healthMode,
+            hasChronicCondition
+        )
+        val hasExplicitMode = healthMode != null
+
+        val targetCalories = when {
+            hasChronicCondition -> tdeeRounded
+            hasExplicitMode -> when (effectiveMode) {
+                "WEIGHT_LOSS" -> maxOf(bmrRounded, tdeeRounded - 400)
+                "WEIGHT_GAIN" -> tdeeRounded + 350
+                "GYM" -> if (bmiRounded < 25.0f) tdeeRounded + 200 else tdeeRounded
+                else -> tdeeRounded
+            }
+            else -> when (categoryKey) {
+                "UNDERWEIGHT" -> tdeeRounded + 350
+                "OVERWEIGHT" -> maxOf(bmrRounded, tdeeRounded - 300)
+                "OBESE_I" -> maxOf(bmrRounded, tdeeRounded - 400)
+                "OBESE_II" -> maxOf(bmrRounded, tdeeRounded - 500)
+                else -> tdeeRounded
+            }
         }
+
+        val resolvedSplitMode = when {
+            hasChronicCondition -> "HEALTHY_NEUTRAL"
+            hasExplicitMode -> effectiveMode
+            else -> "HEALTHY_NEUTRAL"
+        }
+        val calorieSplit = calculateCalorieSplit(targetCalories, resolvedSplitMode)
 
         val water = (Math.round((weightKg * 35f) / 100f) * 100).coerceIn(1500, 3500)
         val steps = when (activityLevel) {
@@ -269,7 +345,11 @@ object ValidationUtils {
             tdee = tdeeRounded,
             targetCalories = targetCalories,
             waterTargetMl = water,
-            stepTarget = steps
+            stepTarget = steps,
+            recommendedHealthMode = recommendedMode,
+            effectiveHealthMode = if (hasExplicitMode || hasChronicCondition) effectiveMode else recommendedMode,
+            medicalWarning = medicalWarning,
+            calorieSplit = calorieSplit
         )
     }
 }

@@ -58,4 +58,27 @@ class OnboardingViewModelTest {
         assertTrue(vm.validateAndGoToStep3())
         assertEquals(3, vm.onboardingUiState.value.currentStep)
     }
+
+    @Test
+    fun defaultsToMonThroughSatWorkDaysAndLocksHealthModeOnChronicCondition() {
+        val vm = OnboardingViewModel(FakeProfileRepository())
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), vm.onboardingUiState.value.workDays)
+
+        vm.toggleWorkDay(7) // Enable Sunday
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), vm.onboardingUiState.value.workDays)
+        vm.toggleWorkDay(7)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), vm.onboardingUiState.value.workDays)
+
+        vm.setHeightInput("175")
+        vm.setWeightInput("70")
+        vm.setHealthMode(com.nguyenminhson.yoheoha.data.model.HealthMode.GYM)
+        assertEquals(com.nguyenminhson.yoheoha.data.model.HealthMode.GYM, vm.onboardingUiState.value.selectedHealthMode)
+
+        vm.setHasChronicCondition(true)
+        assertEquals(
+            com.nguyenminhson.yoheoha.data.model.HealthMode.HEALTHY_NEUTRAL,
+            vm.onboardingUiState.value.selectedHealthMode
+        )
+        assertNotNull(vm.onboardingUiState.value.medicalWarning)
+    }
 }

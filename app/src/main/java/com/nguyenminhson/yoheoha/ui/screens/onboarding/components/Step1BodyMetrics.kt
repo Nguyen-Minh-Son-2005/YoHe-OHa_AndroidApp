@@ -1,5 +1,6 @@
 package com.nguyenminhson.yoheoha.ui.screens.onboarding.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -7,10 +8,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -203,6 +210,87 @@ fun Step1BodyMetrics(
                         fontSize = 12.sp,
                         color = if (isSelected) HealthyGreenDark else TextPrimary,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            var showOptionalPrefs by remember { mutableStateOf(false) }
+            Surface(
+                onClick = { showOptionalPrefs = !showOptionalPrefs },
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFF6F8F6),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Tùy chọn sức khỏe & ăn uống (không bắt buộc)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HealthyGreenDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showOptionalPrefs) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = HealthyGreenDark
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = showOptionalPrefs) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Có bệnh lý nền mãn tính", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                            Text("Bật nếu cần chế độ an toàn & tham khảo bác sĩ", fontSize = 11.sp, color = TextSecondary)
+                        }
+                        Switch(
+                            checked = state.hasChronicCondition,
+                            onCheckedChange = { viewModel.setHasChronicCondition(it) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Ăn chay", fontSize = 13.sp, color = TextPrimary)
+                        Switch(
+                            checked = state.isVegetarian,
+                            onCheckedChange = { viewModel.setIsVegetarian(it) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Có thể tự nấu ăn", fontSize = 13.sp, color = TextPrimary)
+                        Switch(
+                            checked = state.canCook,
+                            onCheckedChange = { viewModel.setCanCook(it) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.allergiesInput,
+                        onValueChange = { viewModel.setAllergiesInput(it) },
+                        label = { Text("Dị ứng / Kiêng thực phẩm (nếu có)") },
+                        placeholder = { Text("Ví dụ: hải sản, đậu phộng") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
                 }
             }

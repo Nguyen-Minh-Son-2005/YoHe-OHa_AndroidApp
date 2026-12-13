@@ -83,4 +83,63 @@ class ValidationUtilsTest {
         )
         assertEquals(2100, standard.waterTargetMl) // 60 * 35 = 2100 ml
     }
+
+    @Test
+    fun healthModeCaloriesRecommendationAndChronicLock_matchBackendRules() {
+        assertEquals("WEIGHT_GAIN", ValidationUtils.recommendHealthMode(18.0f))
+        assertEquals("HEALTHY_NEUTRAL", ValidationUtils.recommendHealthMode(21.0f))
+        assertEquals("WEIGHT_LOSS", ValidationUtils.recommendHealthMode(23.5f))
+
+        val loss = ValidationUtils.calculateHealthMetricsPreview(
+            age = 28,
+            gender = "MALE",
+            heightCm = 172f,
+            weightKg = 76f,
+            activityLevel = "MODERATE",
+            healthMode = "WEIGHT_LOSS"
+        )
+        assertEquals(maxOf(loss.bmr, loss.tdee - 400), loss.targetCalories)
+        assertEquals(0, loss.calorieSplit.snack)
+        assertEquals(
+            loss.targetCalories,
+            loss.calorieSplit.breakfast + loss.calorieSplit.lunch + loss.calorieSplit.dinner
+        )
+
+        val gain = ValidationUtils.calculateHealthMetricsPreview(
+            age = 21,
+            gender = "MALE",
+            heightCm = 175f,
+            weightKg = 52f,
+            activityLevel = "MODERATE",
+            healthMode = "WEIGHT_GAIN"
+        )
+        assertEquals(gain.tdee + 350, gain.targetCalories)
+
+        val gymLean = ValidationUtils.calculateHealthMetricsPreview(
+            age = 25,
+            gender = "MALE",
+            heightCm = 175f,
+            weightKg = 70f,
+            activityLevel = "MODERATE",
+            healthMode = "GYM"
+        )
+        assertEquals(gymLean.tdee + 200, gymLean.targetCalories)
+        assertEquals(
+            gymLean.targetCalories,
+            gymLean.calorieSplit.breakfast + gymLean.calorieSplit.lunch + gymLean.calorieSplit.dinner + gymLean.calorieSplit.snack
+        )
+
+        val chronicLocked = ValidationUtils.calculateHealthMetricsPreview(
+            age = 45,
+            gender = "MALE",
+            heightCm = 170f,
+            weightKg = 75f,
+            activityLevel = "LIGHT",
+            healthMode = "GYM",
+            hasChronicCondition = true
+        )
+        assertEquals("HEALTHY_NEUTRAL", chronicLocked.effectiveHealthMode)
+        assertEquals(chronicLocked.tdee, chronicLocked.targetCalories)
+        assertNotNull(chronicLocked.medicalWarning)
+    }
 }

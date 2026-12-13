@@ -109,10 +109,16 @@ fun MainScaffold(
                     viewModel = dashboardViewModel,
                     sessionViewModel = sessionViewModel
                 )
-                NavigationTab.Schedule -> ScheduleScreen()
+                NavigationTab.Schedule -> ScheduleScreen(
+                    dashboardViewModel = dashboardViewModel
+                )
                 NavigationTab.Profile -> ProfileScreen(
                     sessionViewModel = sessionViewModel,
-                    onNavigateToEditProfile = onNavigateToOnboarding
+                    onNavigateToEditProfile = onNavigateToOnboarding,
+                    onProfileUpdated = {
+                        dashboardViewModel.loadDashboard()
+                        dashboardViewModel.loadWeeklyPlan()
+                    }
                 )
                 NavigationTab.Settings -> SettingsScreen(
                     settingsViewModel = settingsViewModel,

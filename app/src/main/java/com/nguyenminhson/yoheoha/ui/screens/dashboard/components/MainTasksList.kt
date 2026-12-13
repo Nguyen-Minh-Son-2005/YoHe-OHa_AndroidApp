@@ -169,6 +169,51 @@ fun MainTaskCard(
                     color = TextSecondary
                 )
 
+                val kcalHint = task.metadata?.caloriesHint
+                val isOptional = task.metadata?.isRequired == false
+                if (kcalHint != null || isOptional) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (kcalHint != null && kcalHint > 0) {
+                            Surface(
+                                color = Color(0xFFFFF3E0),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "~$kcalHint kcal",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFE65100),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (isOptional) {
+                            Surface(
+                                color = Color(0xFFECEFF1),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "Tùy chọn",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                task.displayTip?.let { tip ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = tip,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = TextSecondary
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // Status tag

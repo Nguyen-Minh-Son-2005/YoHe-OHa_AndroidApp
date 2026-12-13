@@ -3,8 +3,10 @@ package com.nguyenminhson.yoheoha.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nguyenminhson.yoheoha.data.model.HealthMode
 import com.nguyenminhson.yoheoha.data.model.ProfileDto
 import com.nguyenminhson.yoheoha.data.model.ProfileRequest
+import com.nguyenminhson.yoheoha.data.model.UserPreferencesDto
 import com.nguyenminhson.yoheoha.data.repository.ProfileRepository
 import com.nguyenminhson.yoheoha.di.AppContainer
 import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
@@ -48,6 +50,18 @@ data class OnboardingUiState(
     val targetCalories: Int = 2200,
     val waterTargetMl: Int = 2000,
     val stepTarget: Int = 6000,
+    val selectedHealthMode: HealthMode = HealthMode.HEALTHY_NEUTRAL,
+    val recommendedHealthMode: HealthMode = HealthMode.HEALTHY_NEUTRAL,
+    val hasSelectedHealthModeExplicitly: Boolean = false,
+    val workDays: List<Int> = listOf(1, 2, 3, 4, 5, 6),
+    val isVegetarian: Boolean = false,
+    val canCook: Boolean = true,
+    val hasChronicCondition: Boolean = false,
+    val allergiesInput: String = "",
+    val dailyBudgetInput: String = "",
+    val skipLunchNap: Boolean = false,
+    val medicalWarning: String? = null,
+    val calorieSplit: ValidationUtils.CalorieSplitPreview = ValidationUtils.CalorieSplitPreview(660, 880, 660, 0),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val isCompleted: Boolean = false
@@ -82,6 +96,19 @@ class OnboardingViewModel(
             "UNDERWEIGHT", "NORMAL", "OVERWEIGHT", "OBESE_I", "OBESE_II" -> profile.bmiCategory
             else -> categoryKey
         }
+        val prefs = profile.preferences
+        val resolvedMode = HealthMode.fromApi(profile.healthMode)
+        val recommendedMode = HealthMode.fromApi(
+            profile.recommendedHealthMode ?: ValidationUtils.recommendHealthMode(profile.bmi)
+        )
+        val hasChronic = prefs?.hasChronicCondition ?: false
+        val split = profile.calorieSplit?.let {
+            ValidationUtils.CalorieSplitPreview(it.breakfast, it.lunch, it.dinner, it.snack)
+        } ?: ValidationUtils.calculateCalorieSplit(
+            profile.targetCalories ?: profile.tdee.toInt(),
+            if (hasChronic) "HEALTHY_NEUTRAL" else resolvedMode.apiValue
+        )
+
         _onboardingUiState.update {
             it.copy(
                 currentStep = 1,
@@ -115,6 +142,18 @@ class OnboardingViewModel(
                 targetCalories = profile.targetCalories ?: profile.tdee.toInt(),
                 waterTargetMl = profile.waterTargetMl,
                 stepTarget = profile.stepTarget,
+                selectedHealthMode = if (hasChronic) HealthMode.HEALTHY_NEUTRAL else resolvedMode,
+                recommendedHealthMode = recommendedMode,
+                hasSelectedHealthModeExplicitly = true,
+                workDays = prefs?.workDays?.takeIf { days -> days.isNotEmpty() || prefs.workDays.isEmpty() } ?: listOf(1, 2, 3, 4, 5, 6),
+                isVegetarian = prefs?.isVegetarian ?: false,
+                canCook = prefs?.canCook ?: true,
+                hasChronicCondition = hasChronic,
+                allergiesInput = prefs?.allergies?.joinToString(", ") ?: "",
+                dailyBudgetInput = prefs?.dailyBudgetVnd?.toString() ?: "",
+                skipLunchNap = prefs?.skipLunchNap ?: false,
+                medicalWarning = profile.medicalWarning ?: if (hasChronic) ValidationUtils.CHRONIC_MEDICAL_WARNING else null,
+                calorieSplit = split,
                 scheduleAdvisory = ValidationUtils.getScheduleAdvisory(profile.wakeTime, profile.sleepTime)
             )
         }
@@ -248,18 +287,92 @@ class OnboardingViewModel(
         }
     }
 
+    fun setHealthMode(mode: HealthMode) {
+        if (_onboardingUiState.value.hasChronicCondition) {
+            _onboardingUiState.update {
+                it.copy(
+                    selectedHealthMode = HealthMode.HEALTHY_NEUTRAL,
+                    medicalWarning = ValidationUtils.CHRONIC_MEDICAL_WARNING
+                )
+            }
+        } else {
+            _onboardingUiState.update {
+                it.copy(
+                    selectedHealthMode = mode,
+                    hasSelectedHealthModeExplicitly = true
+                )
+            }
+        }
+        recalculateOnboardingMetrics()
+    }
+
+    fun toggleWorkDay(day: Int) {
+        if (day !in 1..7) return
+        _onboardingUiState.update { state ->
+            val current = state.workDays.toMutableList()
+            if (day in current) current.remove(day) else current.add(day)
+            state.copy(workDays = current.distinct().sorted())
+        }
+    }
+
+    fun setIsVegetarian(value: Boolean) {
+        _onboardingUiState.update { it.copy(isVegetarian = value) }
+    }
+
+    fun setCanCook(value: Boolean) {
+        _onboardingUiState.update { it.copy(canCook = value) }
+    }
+
+    fun setHasChronicCondition(value: Boolean) {
+        _onboardingUiState.update {
+            it.copy(
+                hasChronicCondition = value,
+                selectedHealthMode = if (value) HealthMode.HEALTHY_NEUTRAL else it.selectedHealthMode
+            )
+        }
+        recalculateOnboardingMetrics()
+    }
+
+    fun setAllergiesInput(value: String) {
+        _onboardingUiState.update { it.copy(allergiesInput = value) }
+    }
+
+    fun setDailyBudgetInput(value: String) {
+        val digitsOnly = value.filter { it.isDigit() }.take(8)
+        _onboardingUiState.update { it.copy(dailyBudgetInput = digitsOnly) }
+    }
+
+    fun setSkipLunchNap(value: Boolean) {
+        _onboardingUiState.update { it.copy(skipLunchNap = value) }
+    }
+
     private fun recalculateOnboardingMetrics() {
         val s = _onboardingUiState.value
         val age = ValidationUtils.calculateAge(s.birthDateInput) ?: s.ageInput.toIntOrNull() ?: 22
         val heightCm = s.heightInput.toFloatOrNull() ?: 170f
         val weightKg = s.weightInput.toFloatOrNull() ?: 65f
 
-        val metrics = ValidationUtils.calculateHealthMetricsPreview(
+        val basePreview = ValidationUtils.calculateHealthMetricsPreview(
             age = age,
             gender = s.gender,
             heightCm = heightCm,
             weightKg = weightKg,
             activityLevel = s.activityLevel
+        )
+        val recommended = HealthMode.fromApi(basePreview.recommendedHealthMode)
+        val requestedMode = when {
+            s.hasChronicCondition -> HealthMode.HEALTHY_NEUTRAL
+            s.hasSelectedHealthModeExplicitly -> s.selectedHealthMode
+            else -> recommended
+        }
+        val metrics = ValidationUtils.calculateHealthMetricsPreview(
+            age = age,
+            gender = s.gender,
+            heightCm = heightCm,
+            weightKg = weightKg,
+            activityLevel = s.activityLevel,
+            healthMode = requestedMode.apiValue,
+            hasChronicCondition = s.hasChronicCondition
         )
 
         _onboardingUiState.update {
@@ -274,13 +387,26 @@ class OnboardingViewModel(
                 tdee = metrics.tdee.toFloat(),
                 targetCalories = metrics.targetCalories,
                 waterTargetMl = metrics.waterTargetMl,
-                stepTarget = metrics.stepTarget
+                stepTarget = metrics.stepTarget,
+                recommendedHealthMode = recommended,
+                selectedHealthMode = HealthMode.fromApi(metrics.effectiveHealthMode),
+                medicalWarning = metrics.medicalWarning,
+                calorieSplit = metrics.calorieSplit
             )
         }
     }
 
     fun submitOnboarding(onSuccess: (ProfileDto) -> Unit) {
         val s = _onboardingUiState.value
+        val parsedAllergies = s.allergiesInput
+            .split(",", ";")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(15)
+        val parsedBudget = s.dailyBudgetInput.toIntOrNull()
+        val effectiveMode = if (s.hasChronicCondition) HealthMode.HEALTHY_NEUTRAL else s.selectedHealthMode
+
         viewModelScope.launch {
             _onboardingUiState.update { it.copy(isLoading = true, errorMessage = null) }
             val req = ProfileRequest(
@@ -293,7 +419,17 @@ class OnboardingViewModel(
                 wakeTime = s.wakeTimeInput.trim(),
                 sleepTime = s.sleepTimeInput.trim(),
                 workStartTime = s.workStartInput.trim().ifBlank { null },
-                workEndTime = s.workEndInput.trim().ifBlank { null }
+                workEndTime = s.workEndInput.trim().ifBlank { null },
+                healthMode = effectiveMode.apiValue,
+                preferences = UserPreferencesDto(
+                    workDays = s.workDays,
+                    dailyBudgetVnd = parsedBudget,
+                    allergies = parsedAllergies,
+                    isVegetarian = s.isVegetarian,
+                    canCook = s.canCook,
+                    hasChronicCondition = s.hasChronicCondition,
+                    skipLunchNap = s.skipLunchNap
+                )
             )
 
             val result = profileRepository.saveProfile(req)

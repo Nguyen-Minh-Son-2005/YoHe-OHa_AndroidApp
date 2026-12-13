@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.ui.screens.dashboard.components.*
 import com.nguyenminhson.yoheoha.ui.theme.ScreenBackground
 import com.nguyenminhson.yoheoha.ui.viewmodel.DashboardViewModel
@@ -68,6 +69,47 @@ fun DailyDashboardScreen(
                     remainingSeconds = state.miniEventRemainingSeconds,
                     onComplete = { eventId -> viewModel.completeMiniEvent(eventId) }
                 )
+            }
+
+            // Cảnh báo lịch trình / An toàn sức khỏe (nếu có)
+            if (state.scheduleWarnings.isNotEmpty() || state.isWeekendSchedule) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (state.isWeekendSchedule) {
+                            Surface(
+                                color = Color(0xFFE8F5E9),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "🌿 Hôm nay áp dụng lịch cuối tuần / ngày nghỉ: không chặn giờ làm và ưu tiên vận động phục hồi.",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF1B5E20),
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        state.scheduleWarnings.forEach { warning ->
+                            Surface(
+                                color = Color(0xFFFFF3E0),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "⚠️ $warning",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFBF360C),
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Khối 3: Thẻ đôi Nhiệm vụ phụ theo lượng (Nước & Đi bộ)

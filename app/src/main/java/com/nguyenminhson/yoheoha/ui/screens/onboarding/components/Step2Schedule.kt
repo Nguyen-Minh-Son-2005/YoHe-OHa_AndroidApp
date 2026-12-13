@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.ui.theme.HealthyGreenDark
 import com.nguyenminhson.yoheoha.ui.theme.HealthyGreenLight
 import com.nguyenminhson.yoheoha.ui.theme.HealthyGreenPrimary
+import com.nguyenminhson.yoheoha.ui.theme.TextPrimary
 import com.nguyenminhson.yoheoha.ui.theme.TextSecondary
 import com.nguyenminhson.yoheoha.ui.theme.VaultGold
 import com.nguyenminhson.yoheoha.ui.viewmodel.OnboardingUiState
@@ -186,6 +187,56 @@ fun Step2Schedule(
                         }
                     }
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Ngày làm việc / học trong tuần",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = TextPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Mặc định Thứ 2 – Thứ 7; Chủ nhật (hoặc ngày tắt) áp dụng lịch nghỉ ngơi & ngoài trời.",
+                fontSize = 11.sp,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    1 to "T2",
+                    2 to "T3",
+                    3 to "T4",
+                    4 to "T5",
+                    5 to "T6",
+                    6 to "T7",
+                    7 to "CN"
+                ).forEach { (dayNum, dayText) ->
+                    val selected = dayNum in state.workDays
+                    Surface(
+                        onClick = { viewModel.toggleWorkDay(dayNum) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) HealthyGreenPrimary else Color(0xFFF1F3F2),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            Text(
+                                text = dayText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
 
             state.scheduleAdvisory?.let { advisory ->
                 Spacer(modifier = Modifier.height(10.dp))

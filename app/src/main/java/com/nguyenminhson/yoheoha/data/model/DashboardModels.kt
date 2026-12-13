@@ -20,7 +20,11 @@ data class ProgressDto(
 )
 
 data class TaskMetadataDto(
-    @SerializedName("tip") val tip: String? = null
+    @SerializedName("tip") val tip: String? = null,
+    @SerializedName("caloriesHint") val caloriesHint: Int? = null,
+    @SerializedName("isRequired") val isRequired: Boolean? = null,
+    @SerializedName("isWeekendSchedule") val isWeekendSchedule: Boolean? = null,
+    @SerializedName("slotReason") val slotReason: String? = null
 )
 
 data class MainTaskDto(
@@ -64,7 +68,27 @@ data class DashboardResponse(
     @SerializedName("progress") val progress: ProgressDto = ProgressDto(),
     @SerializedName("quantitativeTasks") val quantitativeTasks: List<QuantitativeTaskDto> = emptyList(),
     @SerializedName("mainTasks") val mainTasks: List<MainTaskDto> = emptyList(),
-    @SerializedName("miniEvents") val miniEvents: List<MainTaskDto> = emptyList()
+    @SerializedName("miniEvents") val miniEvents: List<MainTaskDto> = emptyList(),
+    @SerializedName("scheduleWarnings") val scheduleWarnings: List<String> = emptyList(),
+    @SerializedName("isWeekendSchedule") val isWeekendSchedule: Boolean = false
+)
+
+data class WeekPlanDayDto(
+    @SerializedName("date") val date: String = "",
+    @SerializedName("dayOfWeek") val dayOfWeek: Int = 1,
+    @SerializedName("dayLabel") val dayLabel: String = "",
+    @SerializedName("isWeekendSchedule") val isWeekendSchedule: Boolean = false,
+    @SerializedName("isFeasible") val isFeasible: Boolean = true,
+    @SerializedName("calorieSplit") val calorieSplit: CalorieSplitDto = CalorieSplitDto(),
+    @SerializedName("warnings") val warnings: List<String> = emptyList(),
+    @SerializedName("tasks") val tasks: List<MainTaskDto> = emptyList()
+)
+
+data class WeeklyPlanResponse(
+    @SerializedName("startDate") val startDate: String = "",
+    @SerializedName("effectiveHealthMode") val effectiveHealthMode: String = "HEALTHY_NEUTRAL",
+    @SerializedName("days") val days: List<WeekPlanDayDto> = emptyList(),
+    @SerializedName("weeklyWarnings") val weeklyWarnings: List<String> = emptyList()
 )
 
 data class CheckTaskRequest(

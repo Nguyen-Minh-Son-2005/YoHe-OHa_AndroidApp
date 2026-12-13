@@ -157,6 +157,19 @@ class YoheOhaRepository(
         }
     }
 
+    override suspend fun getWeeklyPlan(): Result<WeeklyPlanResponse> = withContext(ioDispatcher) {
+        try {
+            val response = apiService.getWeeklyPlan()
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(Exception(ApiErrorParser.parse(response, "Không tải được lịch trình 7 ngày")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> = withContext(ioDispatcher) {
         try {
             val req = CheckTaskRequest(

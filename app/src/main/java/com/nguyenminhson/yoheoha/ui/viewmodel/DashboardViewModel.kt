@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.nguyenminhson.yoheoha.data.model.MainTaskDto
 import com.nguyenminhson.yoheoha.data.model.ProgressDto
 import com.nguyenminhson.yoheoha.data.model.QuantitativeTaskDto
+import com.nguyenminhson.yoheoha.data.model.WeeklyPlanResponse
 import com.nguyenminhson.yoheoha.data.repository.DashboardRepository
 import com.nguyenminhson.yoheoha.di.AppContainer
 import kotlinx.coroutines.Job
@@ -34,7 +35,12 @@ data class DashboardUiState(
     val waterTask: QuantitativeTaskDto? = null,
     val stepsTask: QuantitativeTaskDto? = null,
     val activeMiniEvent: MainTaskDto? = null,
-    val miniEventRemainingSeconds: Int = 0
+    val miniEventRemainingSeconds: Int = 0,
+    val scheduleWarnings: List<String> = emptyList(),
+    val isWeekendSchedule: Boolean = false,
+    val weeklyPlan: WeeklyPlanResponse? = null,
+    val isWeeklyPlanLoading: Boolean = false,
+    val weeklyPlanError: String? = null
 )
 
 class DashboardViewModel(
@@ -81,7 +87,9 @@ class DashboardViewModel(
                             waterTask = water,
                             stepsTask = steps,
                             activeMiniEvent = activeEvent,
-                            miniEventRemainingSeconds = activeEvent?.remainingSeconds ?: 0
+                            miniEventRemainingSeconds = activeEvent?.remainingSeconds ?: 0,
+                            scheduleWarnings = res.scheduleWarnings,
+                            isWeekendSchedule = res.isWeekendSchedule
                         )
                     }
 
@@ -93,6 +101,34 @@ class DashboardViewModel(
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = err.message
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadWeeklyPlan() {
+        viewModelScope.launch {
+            _dashboardUiState.update {
+                it.copy(isWeeklyPlanLoading = true, weeklyPlanError = null)
+            }
+            val result = dashboardRepository.getWeeklyPlan()
+            result.fold(
+                onSuccess = { plan ->
+                    _dashboardUiState.update {
+                        it.copy(
+                            isWeeklyPlanLoading = false,
+                            weeklyPlan = plan,
+                            weeklyPlanError = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _dashboardUiState.update {
+                        it.copy(
+                            isWeeklyPlanLoading = false,
+                            weeklyPlanError = err.message ?: "Không tải được lịch trình 7 ngày"
                         )
                     }
                 }

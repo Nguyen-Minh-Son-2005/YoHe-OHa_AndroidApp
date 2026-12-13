@@ -3,7 +3,10 @@ package com.nguyenminhson.yoheoha.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nguyenminhson.yoheoha.data.model.HealthMode
 import com.nguyenminhson.yoheoha.data.model.ProfileDto
+import com.nguyenminhson.yoheoha.data.model.ProfileRequest
+import com.nguyenminhson.yoheoha.data.model.UserPreferencesDto
 import com.nguyenminhson.yoheoha.data.repository.AuthRepository
 import com.nguyenminhson.yoheoha.data.repository.ProfileRepository
 import com.nguyenminhson.yoheoha.di.AppContainer
@@ -29,7 +32,15 @@ data class ProfileUiState(
     val wakeTime: String = "",
     val workStartTime: String = "",
     val workEndTime: String = "",
-    val sleepTime: String = ""
+    val sleepTime: String = "",
+    val healthMode: HealthMode = HealthMode.HEALTHY_NEUTRAL,
+    val workDays: List<Int> = listOf(1, 2, 3, 4, 5, 6),
+    val isVegetarian: Boolean = false,
+    val canCook: Boolean = true,
+    val hasChronicCondition: Boolean = false,
+    val allergies: List<String> = emptyList(),
+    val dailyBudgetVnd: Int? = null,
+    val medicalWarning: String? = null
 )
 
 class SessionViewModel(
@@ -54,6 +65,12 @@ class SessionViewModel(
 
     private val _profileLoadError = MutableStateFlow<String?>(null)
     val profileLoadError: StateFlow<String?> = _profileLoadError.asStateFlow()
+
+    private val _isSavingProfile = MutableStateFlow(false)
+    val isSavingProfile: StateFlow<Boolean> = _isSavingProfile.asStateFlow()
+
+    private val _profileSaveFeedback = MutableStateFlow<String?>(null)
+    val profileSaveFeedback: StateFlow<String?> = _profileSaveFeedback.asStateFlow()
 
     private val _sessionExpiredMessage = MutableStateFlow<String?>(null)
     val sessionExpiredMessage: StateFlow<String?> = _sessionExpiredMessage.asStateFlow()
@@ -122,6 +139,64 @@ class SessionViewModel(
         _sessionExpiredMessage.value = null
     }
 
+    fun consumeProfileSaveFeedback() {
+        _profileSaveFeedback.value = null
+    }
+
+    fun updatePreferencesQuick(
+        healthMode: HealthMode,
+        workDays: List<Int>,
+        isVegetarian: Boolean,
+        canCook: Boolean,
+        hasChronicCondition: Boolean,
+        allergies: List<String>,
+        dailyBudgetVnd: Int?,
+        onSaved: () -> Unit = {}
+    ) {
+        val current = _currentProfile.value ?: return
+        if (_isSavingProfile.value) return
+        viewModelScope.launch {
+            _isSavingProfile.value = true
+            _profileSaveFeedback.value = null
+            val effectiveMode = if (hasChronicCondition) HealthMode.HEALTHY_NEUTRAL else healthMode
+            val req = ProfileRequest(
+                age = current.age,
+                birthDate = current.birthDate,
+                gender = current.gender,
+                heightCm = current.heightCm,
+                weightKg = current.weightKg,
+                activityLevel = current.activityLevel,
+                wakeTime = current.wakeTime,
+                sleepTime = current.sleepTime,
+                workStartTime = current.workStartTime,
+                workEndTime = current.workEndTime,
+                healthMode = effectiveMode.apiValue,
+                preferences = UserPreferencesDto(
+                    workDays = workDays.distinct().sorted(),
+                    dailyBudgetVnd = dailyBudgetVnd,
+                    allergies = allergies,
+                    isVegetarian = isVegetarian,
+                    canCook = canCook,
+                    hasChronicCondition = hasChronicCondition,
+                    chronicNote = current.preferences?.chronicNote,
+                    skipLunchNap = current.preferences?.skipLunchNap ?: false
+                )
+            )
+            val result = profileRepository.saveProfile(req)
+            _isSavingProfile.value = false
+            result.fold(
+                onSuccess = { saved ->
+                    onProfileSaved(saved)
+                    _profileSaveFeedback.value = "Đã cập nhật mục tiêu & đồng bộ lịch trình hôm nay!"
+                    onSaved()
+                },
+                onFailure = { err ->
+                    _profileSaveFeedback.value = err.message ?: "Không thể lưu cập nhật hồ sơ"
+                }
+            )
+        }
+    }
+
     fun logout(onNavigateToAuth: () -> Unit) {
         viewModelScope.launch {
             authRepository.logout()
@@ -156,6 +231,7 @@ class SessionViewModel(
             else -> fallbackName
         }
 
+        val prefs = profile.preferences
         return ProfileUiState(
             birthDateInput = profile.birthDate ?: "",
             age = profile.age,
@@ -169,7 +245,15 @@ class SessionViewModel(
             wakeTime = profile.wakeTime,
             workStartTime = profile.workStartTime ?: "",
             workEndTime = profile.workEndTime ?: "",
-            sleepTime = profile.sleepTime
+            sleepTime = profile.sleepTime,
+            healthMode = HealthMode.fromApi(profile.healthMode),
+            workDays = prefs?.workDays ?: listOf(1, 2, 3, 4, 5, 6),
+            isVegetarian = prefs?.isVegetarian ?: false,
+            canCook = prefs?.canCook ?: true,
+            hasChronicCondition = prefs?.hasChronicCondition ?: false,
+            allergies = prefs?.allergies ?: emptyList(),
+            dailyBudgetVnd = prefs?.dailyBudgetVnd,
+            medicalWarning = profile.medicalWarning
         )
     }
 
