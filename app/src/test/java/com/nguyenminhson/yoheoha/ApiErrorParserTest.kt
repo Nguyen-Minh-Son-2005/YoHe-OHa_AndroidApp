@@ -1,7 +1,10 @@
 package com.nguyenminhson.yoheoha.data.remote
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import retrofit2.Response
 
 class ApiErrorParserTest {
 
@@ -42,5 +45,17 @@ class ApiErrorParserTest {
         assertEquals("Fallback", ApiErrorParser.parseRaw(null, "Fallback"))
         assertEquals("Fallback", ApiErrorParser.parseRaw("", "Fallback"))
         assertEquals("Fallback", ApiErrorParser.parseRaw("<html>502</html>", "Fallback"))
+    }
+
+    @Test
+    fun parse_localizesHttp429TooManyRequests() {
+        val rawBody = """{"statusCode":429,"message":"ThrottlerException: Too Many Requests"}"""
+            .toResponseBody("application/json".toMediaType())
+        val response = Response.error<String>(429, rawBody)
+
+        assertEquals(
+            ApiErrorParser.TOO_MANY_REQUESTS_MESSAGE,
+            ApiErrorParser.parse(response, "Fallback")
+        )
     }
 }

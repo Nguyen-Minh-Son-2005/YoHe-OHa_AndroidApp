@@ -5,9 +5,24 @@ import retrofit2.Response
 
 object ApiErrorParser {
 
+    const val TOO_MANY_REQUESTS_MESSAGE =
+        "Thao tác quá nhiều! Bạn đang gửi yêu cầu quá nhanh, vui lòng đợi vài giây rồi thử lại."
+
     fun <T> parse(response: Response<T>, fallback: String): String {
         val raw = runCatching { response.errorBody()?.string() }.getOrNull()
-        return parseRaw(raw, fallback)
+        val parsed = parseRaw(raw, fallback)
+        if (response.code() == 429) {
+            return if (
+                parsed == fallback ||
+                parsed.contains("Throttler", ignoreCase = true) ||
+                parsed.contains("Too Many Requests", ignoreCase = true)
+            ) {
+                TOO_MANY_REQUESTS_MESSAGE
+            } else {
+                parsed
+            }
+        }
+        return parsed
     }
 
     fun parseRaw(rawBody: String?, fallback: String): String {

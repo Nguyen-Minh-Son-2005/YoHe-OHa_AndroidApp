@@ -1,10 +1,13 @@
 package com.nguyenminhson.yoheoha.ui.util
 
+import com.nguyenminhson.yoheoha.data.model.ProfileDto
 import java.time.LocalDate
 import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 object ValidationUtils {
 
@@ -350,6 +353,120 @@ object ValidationUtils {
             effectiveHealthMode = if (hasExplicitMode || hasChronicCondition) effectiveMode else recommendedMode,
             medicalWarning = medicalWarning,
             calorieSplit = calorieSplit
+        )
+    }
+
+    data class QuantitativeSafetyLimits(
+        val waterMaxMl: Int,
+        val waterWarningThresholdMl: Int,
+        val stepsRestWarningThreshold: Int,
+        val stepsHardMax: Int
+    )
+
+    private fun roundToStep(value: Float, step: Int): Int {
+        return (value / step).roundToInt() * step
+    }
+
+    private fun ceilToStep(value: Int, step: Int): Int {
+        return (ceil(value.toDouble() / step).toInt()) * step
+    }
+
+    fun calculateQuantitativeSafetyLimits(
+        profile: ProfileDto?,
+        fallbackWaterTarget: Int? = null,
+        fallbackStepsTarget: Int? = null
+    ): QuantitativeSafetyLimits {
+        val age = profile?.age?.takeIf { it >= 12 } ?: 22
+        val weightKg = profile?.weightKg?.takeIf { it >= 20f } ?: 60f
+        val activityLevel = profile?.activityLevel?.takeIf {
+            it in setOf("SEDENTARY", "LIGHT", "MODERATE", "VERY_ACTIVE")
+        } ?: "LIGHT"
+        val bmiCategory = profile?.bmiCategory?.takeIf {
+            it in setOf("UNDERWEIGHT", "NORMAL", "OVERWEIGHT", "OBESE_I", "OBESE_II")
+        } ?: "NORMAL"
+        val hasChronicCondition = profile?.preferences?.hasChronicCondition == true
+        val (effectiveHealthMode, _) = resolveEffectiveHealthMode(
+            profile?.healthMode,
+            hasChronicCondition
+        )
+
+        val defaultWaterTarget = (Math.round((weightKg * 35f) / 100f) * 100).coerceIn(1500, 3500)
+        val targetWaterMl = profile?.waterTargetMl?.takeIf { it > 0 }
+            ?: fallbackWaterTarget?.takeIf { it > 0 }
+            ?: defaultWaterTarget
+
+        val defaultStepsTarget = when (activityLevel) {
+            "SEDENTARY" -> 6000
+            "LIGHT" -> 8000
+            "MODERATE" -> 10000
+            "VERY_ACTIVE" -> 12000
+            else -> 8000
+        }
+        val targetSteps = profile?.stepTarget?.takeIf { it > 0 }
+            ?: fallbackStepsTarget?.takeIf { it > 0 }
+            ?: defaultStepsTarget
+
+        // Water limit (strict daily cap to prevent overhydration / hyponatremia)
+        val isHighHydrationActivity =
+            !hasChronicCondition && (activityLevel == "VERY_ACTIVE" || effectiveHealthMode == "GYM")
+
+        val waterFloorMax = ceilToStep(targetWaterMl + if (hasChronicCondition) 200 else 400, 200)
+        val waterCeilingBase = when {
+            hasChronicCondition -> 2800
+            age >= 65 || age < 16 -> 3400
+            isHighHydrationActivity -> 4600
+            else -> 4200
+        }
+        val effectiveWaterCeiling = maxOf(waterFloorMax, waterCeilingBase)
+        val waterFromWeight =
+            roundToStep(weightKg * if (hasChronicCondition) 42f else 55f, 200) +
+                if (isHighHydrationActivity) 200 else 0
+        val waterMaxMl = waterFromWeight.coerceIn(waterFloorMax, effectiveWaterCeiling)
+        val waterWarningThresholdMl = maxOf(targetWaterMl, waterMaxMl - 400)
+
+        // Steps limit (looser threshold with rest warning when too high)
+        var rawRestThreshold = when (activityLevel) {
+            "SEDENTARY" -> 12000f
+            "LIGHT" -> 15000f
+            "MODERATE" -> 18000f
+            "VERY_ACTIVE" -> 22000f
+            else -> 15000f
+        }
+        if (effectiveHealthMode == "GYM" && !hasChronicCondition) {
+            rawRestThreshold += 2000f
+        }
+
+        if (hasChronicCondition) {
+            rawRestThreshold = minOf(rawRestThreshold, (targetSteps + 3000).toFloat())
+        } else {
+            when (bmiCategory) {
+                "OBESE_II" -> rawRestThreshold *= 0.75f
+                "OBESE_I", "UNDERWEIGHT" -> rawRestThreshold *= 0.85f
+            }
+            if (age >= 60 || age < 16) {
+                rawRestThreshold *= 0.85f
+            }
+        }
+
+        val stepsFloor = ceilToStep(targetSteps + 2000, 500)
+        val stepsRestWarningThreshold = maxOf(stepsFloor, roundToStep(rawRestThreshold, 500))
+        val stepsHardMax = if (hasChronicCondition) {
+            stepsRestWarningThreshold + 2000
+        } else {
+            minOf(
+                35000,
+                maxOf(
+                    stepsRestWarningThreshold + 6000,
+                    roundToStep(stepsRestWarningThreshold * 1.4f, 500)
+                )
+            )
+        }
+
+        return QuantitativeSafetyLimits(
+            waterMaxMl = waterMaxMl,
+            waterWarningThresholdMl = waterWarningThresholdMl,
+            stepsRestWarningThreshold = stepsRestWarningThreshold,
+            stepsHardMax = stepsHardMax
         )
     }
 }

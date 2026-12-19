@@ -46,6 +46,7 @@ fun MainScaffold(
     val currentProfile by sessionViewModel.currentProfile.collectAsState()
 
     LaunchedEffect(currentProfile) {
+        dashboardViewModel.syncHealthSafetyLimits(currentProfile)
         if (currentProfile != null) {
             dashboardViewModel.loadDashboard()
         }

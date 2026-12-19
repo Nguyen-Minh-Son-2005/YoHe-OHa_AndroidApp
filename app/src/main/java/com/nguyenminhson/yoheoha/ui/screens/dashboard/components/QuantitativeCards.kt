@@ -19,11 +19,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.data.model.QuantitativeTaskDto
 import com.nguyenminhson.yoheoha.ui.theme.*
+import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
 
 @Composable
 fun QuantitativeCards(
     waterTask: QuantitativeTaskDto?,
     stepsTask: QuantitativeTaskDto?,
+    safetyLimits: ValidationUtils.QuantitativeSafetyLimits =
+        ValidationUtils.calculateQuantitativeSafetyLimits(null),
     onAddWater: (Int) -> Unit,
     onAddSteps: (Int) -> Unit
 ) {
@@ -47,6 +50,8 @@ fun QuantitativeCards(
             // --- WATER CARD ---
             val waterCurrent = waterTask?.currentValue ?: 0
             val waterTarget = waterTask?.targetValue ?: 2000
+            val waterMaxSafe = waterTask?.maxSafeLimit ?: safetyLimits.waterMaxMl
+            val isWaterAtLimit = waterCurrent >= waterMaxSafe
             val waterStep = (waterTask?.stepIncrement ?: 200).coerceAtLeast(1)
             val waterPercent = if (waterTarget > 0) ((waterCurrent.toFloat() / waterTarget) * 100).toInt() else 0
             val animatedWaterProgress by animateFloatAsState(
@@ -57,7 +62,9 @@ fun QuantitativeCards(
             Card(
                 modifier = Modifier
                     .weight(1f),
-                colors = CardDefaults.cardColors(containerColor = WaterBlueLight),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isWaterAtLimit) Color(0xFFFFEBEE) else WaterBlueLight
+                ),
                 shape = RoundedCornerShape(16.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
@@ -111,16 +118,31 @@ fun QuantitativeCards(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                        color = WaterBlue,
+                        color = if (isWaterAtLimit) Color(0xFFC62828) else WaterBlue,
                         trackColor = Color.White
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = if (isWaterAtLimit) {
+                            "⚠️ Đã chạm trần an toàn: $waterMaxSafe ml"
+                        } else {
+                            "An toàn tối đa: $waterMaxSafe ml"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = if (isWaterAtLimit) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isWaterAtLimit) Color(0xFFC62828) else TextSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Button(
                         onClick = { onAddWater(waterStep) },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = WaterBlue),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isWaterAtLimit) Color(0xFFC62828) else WaterBlue
+                        ),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(vertical = 4.dp)
                     ) {
@@ -134,6 +156,8 @@ fun QuantitativeCards(
             // --- STEPS CARD ---
             val stepsCurrent = stepsTask?.currentValue ?: 0
             val stepsTarget = stepsTask?.targetValue ?: 6000
+            val stepsRestThreshold = stepsTask?.softWarningThreshold ?: safetyLimits.stepsRestWarningThreshold
+            val isStepsHigh = stepsCurrent >= stepsRestThreshold
             val stepsStep = (stepsTask?.stepIncrement ?: 500).coerceAtLeast(1)
             val stepsPercent = if (stepsTarget > 0) ((stepsCurrent.toFloat() / stepsTarget) * 100).toInt() else 0
             val animatedStepsProgress by animateFloatAsState(
@@ -144,7 +168,9 @@ fun QuantitativeCards(
             Card(
                 modifier = Modifier
                     .weight(1f),
-                colors = CardDefaults.cardColors(containerColor = StepsOrangeLight),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isStepsHigh) Color(0xFFFFF3E0) else StepsOrangeLight
+                ),
                 shape = RoundedCornerShape(16.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
@@ -198,11 +224,24 @@ fun QuantitativeCards(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                        color = StepsOrange,
+                        color = if (isStepsHigh) Color(0xFFE65100) else StepsOrange,
                         trackColor = Color.White
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = if (isStepsHigh) {
+                            "⚠️ Nên nghỉ ngơi (≥$stepsRestThreshold)"
+                        } else {
+                            "Nghỉ nếu ≥ $stepsRestThreshold bước"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = if (isStepsHigh) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isStepsHigh) Color(0xFFE65100) else TextSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Button(
                         onClick = { onAddSteps(stepsStep) },

@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -21,6 +24,7 @@ import com.nguyenminhson.yoheoha.ui.navigation.Screen
 import com.nguyenminhson.yoheoha.ui.screens.auth.AuthScreen
 import com.nguyenminhson.yoheoha.ui.screens.main.MainScaffold
 import com.nguyenminhson.yoheoha.ui.screens.onboarding.OnboardingScreen
+import com.nguyenminhson.yoheoha.ui.screens.splash.AnimatedSplashScreen
 import com.nguyenminhson.yoheoha.ui.theme.ScreenBackground
 import com.nguyenminhson.yoheoha.ui.theme.YoheohaTheme
 import com.nguyenminhson.yoheoha.ui.viewmodel.AuthViewModel
@@ -64,13 +68,8 @@ fun YoheOhaApp(
 ) {
     val navController = rememberNavController()
     val currentProfile by sessionViewModel.currentProfile.collectAsState()
+    val isProfileLoading by sessionViewModel.isProfileLoading.collectAsState()
     val sessionExpiredMessage by sessionViewModel.sessionExpiredMessage.collectAsState()
-
-    val startDestination = when {
-        !sessionViewModel.isLoggedIn() -> Screen.Auth.route
-        !sessionViewModel.isOnboardingCompleted() -> Screen.Onboarding.route
-        else -> Screen.Main.route
-    }
 
     LaunchedEffect(Unit) {
         sessionViewModel.navigateToAuthEvents.collect {
@@ -83,8 +82,27 @@ fun YoheOhaApp(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = Screen.Splash.route,
+        enterTransition = { fadeIn(animationSpec = tween(320)) },
+        exitTransition = { fadeOut(animationSpec = tween(320)) }
     ) {
+        composable(Screen.Splash.route) {
+            AnimatedSplashScreen(
+                isLoadingData = isProfileLoading,
+                onSplashFinished = {
+                    val targetRoute = when {
+                        !sessionViewModel.isLoggedIn() -> Screen.Auth.route
+                        !sessionViewModel.isOnboardingCompleted() -> Screen.Onboarding.route
+                        else -> Screen.Main.route
+                    }
+                    navController.navigate(targetRoute) {
+                        popUpTo(Screen.Splash.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
         composable(Screen.Auth.route) {
             val authViewModel: AuthViewModel = viewModel(
                 factory = AuthViewModel.provideFactory(container)

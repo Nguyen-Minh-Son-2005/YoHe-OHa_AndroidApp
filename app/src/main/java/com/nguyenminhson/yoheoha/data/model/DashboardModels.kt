@@ -58,7 +58,10 @@ data class QuantitativeTaskDto(
     @SerializedName("maxPoints") val maxPoints: Int = 20,
     @SerializedName("pointsEarned") val pointsEarned: Int = 0,
     @SerializedName("percentage") val percentage: Int = 0,
-    @SerializedName("taskDate") val taskDate: String = ""
+    @SerializedName("taskDate") val taskDate: String = "",
+    @SerializedName("softWarningThreshold") val softWarningThreshold: Int? = null,
+    @SerializedName("maxSafeLimit") val maxSafeLimit: Int? = null,
+    @SerializedName("safetyNote") val safetyNote: String? = null
 )
 
 data class DashboardResponse(
@@ -118,7 +121,10 @@ data class IncrementQuantitativeResponse(
     @SerializedName("pointsDiff") val pointsDiff: Int = 0,
     @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
     @SerializedName("task") val task: QuantitativeTaskDto,
-    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null,
+    @SerializedName("warningCode") val warningCode: String? = null,
+    @SerializedName("warningTitle") val warningTitle: String? = null,
+    @SerializedName("warningMessage") val warningMessage: String? = null
 )
 
 data class CompleteMiniEventRequest(

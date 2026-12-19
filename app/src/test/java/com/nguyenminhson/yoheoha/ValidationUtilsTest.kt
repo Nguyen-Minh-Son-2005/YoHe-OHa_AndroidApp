@@ -1,5 +1,7 @@
 package com.nguyenminhson.yoheoha.ui.util
 
+import com.nguyenminhson.yoheoha.data.model.ProfileDto
+import com.nguyenminhson.yoheoha.data.model.UserPreferencesDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -141,5 +143,47 @@ class ValidationUtilsTest {
         assertEquals("HEALTHY_NEUTRAL", chronicLocked.effectiveHealthMode)
         assertEquals(chronicLocked.tdee, chronicLocked.targetCalories)
         assertNotNull(chronicLocked.medicalWarning)
+    }
+
+    @Test
+    fun calculateQuantitativeSafetyLimits_matchesBackendHealthPersonalization() {
+        val underweight = ProfileDto(
+            id = "p1",
+            userId = "u1",
+            age = 21,
+            birthDate = "2005-04-07",
+            gender = "MALE",
+            heightCm = 172f,
+            weightKg = 42f,
+            activityLevel = "SEDENTARY",
+            wakeTime = "06:30",
+            sleepTime = "23:00",
+            workStartTime = "08:00",
+            workEndTime = "17:00",
+            bmi = 14.2f,
+            bmiCategory = "UNDERWEIGHT",
+            bmr = 1395f,
+            tdee = 1674f,
+            targetCalories = 2024,
+            waterTargetMl = 1500,
+            stepTarget = 6000
+        )
+        val underweightLimits = ValidationUtils.calculateQuantitativeSafetyLimits(underweight)
+        assertEquals(2400, underweightLimits.waterMaxMl)
+        assertEquals(10000, underweightLimits.stepsRestWarningThreshold)
+        assertEquals(16000, underweightLimits.stepsHardMax)
+
+        val chronic = underweight.copy(
+            weightKg = 65f,
+            activityLevel = "MODERATE",
+            bmiCategory = "NORMAL",
+            waterTargetMl = 2300,
+            stepTarget = 10000,
+            preferences = UserPreferencesDto(hasChronicCondition = true)
+        )
+        val chronicLimits = ValidationUtils.calculateQuantitativeSafetyLimits(chronic)
+        assertEquals(2800, chronicLimits.waterMaxMl)
+        assertEquals(13000, chronicLimits.stepsRestWarningThreshold)
+        assertEquals(15000, chronicLimits.stepsHardMax)
     }
 }
