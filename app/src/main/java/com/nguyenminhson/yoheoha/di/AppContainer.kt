@@ -9,6 +9,8 @@ import com.nguyenminhson.yoheoha.data.repository.ProfileRepository
 import com.nguyenminhson.yoheoha.data.repository.SettingsRepository
 import com.nguyenminhson.yoheoha.data.repository.YoheOhaRepository
 import com.nguyenminhson.yoheoha.data.session.SessionManager
+import com.nguyenminhson.yoheoha.notification.AlarmTaskReminderScheduler
+import com.nguyenminhson.yoheoha.notification.ReminderScheduler
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -29,4 +31,7 @@ class AppContainer(context: Context) {
     val profileRepository: ProfileRepository get() = repository
     val dashboardRepository: DashboardRepository get() = repository
     val settingsRepository: SettingsRepository get() = repository
+    val reminderScheduler: ReminderScheduler by lazy {
+        AlarmTaskReminderScheduler(appContext, sessionManager)
+    }
 }

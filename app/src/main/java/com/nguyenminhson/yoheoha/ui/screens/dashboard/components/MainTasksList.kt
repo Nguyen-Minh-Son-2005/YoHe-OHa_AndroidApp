@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nguyenminhson.yoheoha.data.model.MainTaskDto
 import com.nguyenminhson.yoheoha.ui.theme.*
+import com.nguyenminhson.yoheoha.util.TimeUtils
 
 @Composable
 fun MainTasksList(
@@ -71,8 +73,11 @@ fun MainTasksList(
                 )
             }
         } else {
+            val orderedTasks = remember(tasks) {
+                TimeUtils.orderMainTasksForDisplay(tasks)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tasks.forEach { task ->
+                orderedTasks.forEach { task ->
                     MainTaskCard(task = task, onCheckTask = onCheckTask)
                 }
             }

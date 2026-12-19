@@ -13,6 +13,9 @@ interface TaskDao {
     @Query("SELECT * FROM daily_tasks WHERE taskDate = :date AND taskType = 'MINI_EVENT'")
     fun getMiniEventsForDate(date: String): Flow<List<TaskEntity>>
 
+    @Query("SELECT * FROM daily_tasks WHERE taskDate = :date ORDER BY startTime ASC")
+    suspend fun getAllTasksForDateOnce(date: String): List<TaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateTasks(tasks: List<TaskEntity>)
 

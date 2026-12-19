@@ -170,6 +170,19 @@ class YoheOhaRepository(
         }
     }
 
+    override suspend fun getWeeklyStats(): Result<WeeklyStatsResponse> = withContext(ioDispatcher) {
+        try {
+            val response = apiService.getWeeklyStats()
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(Exception(ApiErrorParser.parse(response, "Không tải được thống kê kỷ luật tuần")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> = withContext(ioDispatcher) {
         try {
             val req = CheckTaskRequest(
@@ -180,6 +193,9 @@ class YoheOhaRepository(
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
                 taskDao.insertOrUpdateTask(TaskEntity.fromDto(data.task))
+                data.spawnedMiniEvent?.let { spawned ->
+                    taskDao.insertOrUpdateTask(TaskEntity.fromDto(spawned))
+                }
                 data.updatedProgress?.let { progress ->
                     val progressDate = data.task.taskDate.ifBlank { getTodayString() }
                     progressDao.insertOrUpdateProgress(DailyProgressEntity.fromDto(progressDate, progress))
@@ -226,6 +242,9 @@ class YoheOhaRepository(
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
                 taskDao.insertOrUpdateTask(TaskEntity.fromDto(data.task))
+                data.spawnedMiniEvent?.let { spawned ->
+                    taskDao.insertOrUpdateTask(TaskEntity.fromDto(spawned))
+                }
                 data.updatedProgress?.let { progress ->
                     val progressDate = data.task.taskDate.ifBlank { getTodayString() }
                     progressDao.insertOrUpdateProgress(DailyProgressEntity.fromDto(progressDate, progress))

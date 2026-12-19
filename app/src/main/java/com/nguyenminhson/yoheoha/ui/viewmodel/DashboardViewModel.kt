@@ -9,10 +9,13 @@ import com.nguyenminhson.yoheoha.data.model.ProfileDto
 import com.nguyenminhson.yoheoha.data.model.ProgressDto
 import com.nguyenminhson.yoheoha.data.model.QuantitativeTaskDto
 import com.nguyenminhson.yoheoha.data.model.WeeklyPlanResponse
+import com.nguyenminhson.yoheoha.data.model.WeeklyStatsResponse
 import com.nguyenminhson.yoheoha.data.remote.ApiErrorParser
 import com.nguyenminhson.yoheoha.data.repository.DashboardRepository
 import com.nguyenminhson.yoheoha.di.AppContainer
+import com.nguyenminhson.yoheoha.notification.ReminderScheduler
 import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
+import com.nguyenminhson.yoheoha.util.TimeUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,14 +62,18 @@ data class DashboardUiState(
     val isWeekendSchedule: Boolean = false,
     val weeklyPlan: WeeklyPlanResponse? = null,
     val isWeeklyPlanLoading: Boolean = false,
-    val weeklyPlanError: String? = null
+    val weeklyPlanError: String? = null,
+    val weeklyStats: WeeklyStatsResponse? = null,
+    val isWeeklyStatsLoading: Boolean = false,
+    val weeklyStatsError: String? = null
 )
 
 class DashboardViewModel(
     private val dashboardRepository: DashboardRepository,
     private val elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
     private val customScope: CoroutineScope? = null,
-    autoLoadOnInit: Boolean = true
+    autoLoadOnInit: Boolean = true,
+    private val reminderScheduler: ReminderScheduler? = null
 ) : ViewModel() {
 
     private val scope: CoroutineScope
@@ -213,6 +220,11 @@ class DashboardViewModel(
                         it.status != "COMPLETED" && (it.remainingSeconds ?: 0) > 0
                     }
 
+                    val dayBoundary = res.dayBoundaryTime.ifBlank { "04:30" }
+                    val orderedMainTasks = TimeUtils.orderMainTasksForDisplay(
+                        tasks = res.mainTasks,
+                        dayBoundaryTime = dayBoundary
+                    )
                     _dashboardUiState.update {
                         it.copy(
                             isLoading = false,
@@ -224,7 +236,7 @@ class DashboardViewModel(
                             totalMaxPoints = res.progress.totalMaxPoints,
                             vaultPoints = res.progress.eventVaultPoints,
                             isVaultUnlocked = res.progress.isVaultUnlocked,
-                            mainTasks = res.mainTasks,
+                            mainTasks = orderedMainTasks,
                             waterTask = water,
                             stepsTask = steps,
                             safetyLimits = resolveSafetyLimits(currentProfile, water, steps),
@@ -236,6 +248,12 @@ class DashboardViewModel(
                     }
 
                     startMiniEventCountdown(activeEvent?.remainingSeconds ?: 0)
+                    reminderScheduler?.syncDailyReminders(
+                        mainTasks = res.mainTasks,
+                        miniEvents = res.miniEvents,
+                        dayBoundaryTime = dayBoundary
+                    )
+                    reminderScheduler?.notifyImmediateMiniEventIfNew(activeEvent)
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Không tải được dữ liệu hôm nay"
@@ -276,6 +294,34 @@ class DashboardViewModel(
                         it.copy(
                             isWeeklyPlanLoading = false,
                             weeklyPlanError = err.message ?: "Không tải được lịch trình 7 ngày"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadWeeklyStats() {
+        scope.launch {
+            _dashboardUiState.update {
+                it.copy(isWeeklyStatsLoading = true, weeklyStatsError = null)
+            }
+            val result = dashboardRepository.getWeeklyStats()
+            result.fold(
+                onSuccess = { stats ->
+                    _dashboardUiState.update {
+                        it.copy(
+                            isWeeklyStatsLoading = false,
+                            weeklyStats = stats,
+                            weeklyStatsError = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _dashboardUiState.update {
+                        it.copy(
+                            isWeeklyStatsLoading = false,
+                            weeklyStatsError = err.message ?: "Không tải được thống kê kỷ luật tuần"
                         )
                     }
                 }
@@ -326,16 +372,38 @@ class DashboardViewModel(
                         val bonusText = if (res.justUnlockedVault) {
                             " 💥 NỔ HŨ QUỸ ĐIỂM! Bạn nhận thêm +${res.vaultPointsReleased} điểm từ Lì xì/Rương!"
                         } else ""
+                        val spawnedEvent = res.spawnedMiniEvent
+                        val spawnedSeconds = spawnedEvent?.remainingSeconds ?: 0
+
+                        reminderScheduler?.cancelForTask(res.task.id)
+                        if (spawnedEvent != null) {
+                            reminderScheduler?.notifyImmediateMiniEventIfNew(spawnedEvent)
+                        }
 
                         _dashboardUiState.update { state ->
                             val updatedTasks = state.mainTasks.map { existing ->
                                 if (existing.id == res.task.id) res.task else existing
                             }
+                            val spawnedText = if (spawnedEvent != null) {
+                                " 🎁 Mini Event bất ngờ: ${spawnedEvent.taskName}!"
+                            } else ""
                             applyProgressUpdate(state, res.updatedProgress).copy(
                                 mainTasks = updatedTasks,
-                                snackbarMessage = "${res.message}$bonusText",
-                                justUnlockedVault = res.justUnlockedVault
+                                snackbarMessage = "${res.message}$bonusText$spawnedText",
+                                justUnlockedVault = res.justUnlockedVault,
+                                activeMiniEvent = spawnedEvent ?: state.activeMiniEvent,
+                                miniEventRemainingSeconds = if (spawnedEvent != null) {
+                                    spawnedSeconds
+                                } else {
+                                    state.miniEventRemainingSeconds
+                                }
                             )
+                        }
+                        if (spawnedEvent != null) {
+                            startMiniEventCountdown(spawnedSeconds)
+                        }
+                        if (_dashboardUiState.value.weeklyStats != null) {
+                            loadWeeklyStats()
                         }
                     },
                     onFailure = { err ->
@@ -427,6 +495,9 @@ class DashboardViewModel(
                                 alertDialog = warningAlert
                             )
                         }
+                        if (_dashboardUiState.value.weeklyStats != null) {
+                            loadWeeklyStats()
+                        }
                     },
                     onFailure = { err ->
                         val msg = err.message ?: "Lỗi thêm nước"
@@ -514,6 +585,9 @@ class DashboardViewModel(
                                 alertDialog = warningAlert
                             )
                         }
+                        if (_dashboardUiState.value.weeklyStats != null) {
+                            loadWeeklyStats()
+                        }
                     },
                     onFailure = { err ->
                         val msg = err.message ?: "Lỗi cập nhật bước chân"
@@ -543,6 +617,7 @@ class DashboardViewModel(
                 result.fold(
                     onSuccess = { res ->
                         miniEventTimerJob?.cancel()
+                        reminderScheduler?.cancelForTask(eventId)
                         _dashboardUiState.update { state ->
                             val baseState = applyProgressUpdate(state, res.updatedProgress)
                             baseState.copy(
@@ -597,7 +672,8 @@ class DashboardViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return DashboardViewModel(
-                        dashboardRepository = container.dashboardRepository
+                        dashboardRepository = container.dashboardRepository,
+                        reminderScheduler = container.reminderScheduler
                     ) as T
                 }
             }

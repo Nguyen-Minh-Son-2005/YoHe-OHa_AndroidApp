@@ -24,6 +24,9 @@ interface YoheOhaApiService {
     @GET("dashboard/weekly-plan")
     suspend fun getWeeklyPlan(): Response<WeeklyPlanResponse>
 
+    @GET("dashboard/weekly-stats")
+    suspend fun getWeeklyStats(): Response<WeeklyStatsResponse>
+
     @POST("tasks/{id}/check")
     suspend fun checkTask(
         @Path("id") taskId: String,

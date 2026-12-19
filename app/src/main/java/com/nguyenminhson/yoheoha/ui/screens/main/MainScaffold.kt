@@ -1,5 +1,9 @@
 package com.nguyenminhson.yoheoha.ui.screens.main
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -14,9 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nguyenminhson.yoheoha.notification.TaskNotificationHelper
 import com.nguyenminhson.yoheoha.ui.screens.dashboard.DailyDashboardScreen
 import com.nguyenminhson.yoheoha.ui.screens.profile.ProfileScreen
 import com.nguyenminhson.yoheoha.ui.screens.schedule.ScheduleScreen
@@ -44,6 +50,28 @@ fun MainScaffold(
     var currentTab by remember { mutableStateOf<NavigationTab>(NavigationTab.Dashboard) }
     var isBottomBarVisible by remember { mutableStateOf(true) }
     val currentProfile by sessionViewModel.currentProfile.collectAsState()
+    val notificationsEnabled by settingsViewModel.notificationsEnabled.collectAsState()
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            settingsViewModel.rescheduleTodayFromCache()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            notificationsEnabled &&
+            !settingsViewModel.hasAskedNotificationPermission() &&
+            !TaskNotificationHelper.hasNotificationPermission(context)
+        ) {
+            settingsViewModel.markNotificationPermissionAsked()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(currentProfile) {
         dashboardViewModel.syncHealthSafetyLimits(currentProfile)

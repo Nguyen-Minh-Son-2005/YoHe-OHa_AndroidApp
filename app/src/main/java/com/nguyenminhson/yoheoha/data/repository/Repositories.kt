@@ -37,6 +37,7 @@ interface DashboardRepository {
 
     suspend fun fetchTodayDashboard(): Result<DashboardResponse>
     suspend fun getWeeklyPlan(): Result<WeeklyPlanResponse>
+    suspend fun getWeeklyStats(): Result<WeeklyStatsResponse>
     suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse>
     suspend fun incrementQuantitative(taskId: String, amount: Int? = null): Result<IncrementQuantitativeResponse>
     suspend fun completeMiniEvent(eventId: String): Result<CompleteMiniEventResponse>

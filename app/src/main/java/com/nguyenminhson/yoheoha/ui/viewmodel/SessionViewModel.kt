@@ -10,6 +10,7 @@ import com.nguyenminhson.yoheoha.data.model.UserPreferencesDto
 import com.nguyenminhson.yoheoha.data.repository.AuthRepository
 import com.nguyenminhson.yoheoha.data.repository.ProfileRepository
 import com.nguyenminhson.yoheoha.di.AppContainer
+import com.nguyenminhson.yoheoha.notification.ReminderScheduler
 import com.nguyenminhson.yoheoha.ui.util.ValidationUtils
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,8 @@ data class ProfileUiState(
 
 class SessionViewModel(
     private val authRepository: AuthRepository,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val reminderScheduler: ReminderScheduler? = null
 ) : ViewModel() {
 
     private val _userNickname = MutableStateFlow(authRepository.getUserNickname())
@@ -199,6 +201,7 @@ class SessionViewModel(
 
     fun logout(onNavigateToAuth: () -> Unit) {
         viewModelScope.launch {
+            reminderScheduler?.cancelAll()
             authRepository.logout()
             clearSessionState(expiredMessage = null)
             onNavigateToAuth()
@@ -206,6 +209,7 @@ class SessionViewModel(
     }
 
     private fun handleSessionExpired() {
+        reminderScheduler?.cancelAll()
         clearSessionState(expiredMessage = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
         _navigateToAuthEvents.tryEmit(Unit)
     }
@@ -264,7 +268,8 @@ class SessionViewModel(
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return SessionViewModel(
                         authRepository = container.authRepository,
-                        profileRepository = container.profileRepository
+                        profileRepository = container.profileRepository,
+                        reminderScheduler = container.reminderScheduler
                     ) as T
                 }
             }

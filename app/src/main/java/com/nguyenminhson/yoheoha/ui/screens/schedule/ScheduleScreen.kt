@@ -9,7 +9,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +35,9 @@ fun ScheduleScreen(
     LaunchedEffect(Unit) {
         if (state.weeklyPlan == null && !state.isWeeklyPlanLoading) {
             dashboardViewModel.loadWeeklyPlan()
+        }
+        if (state.weeklyStats == null && !state.isWeeklyStatsLoading) {
+            dashboardViewModel.loadWeeklyStats()
         }
     }
 
@@ -63,7 +68,12 @@ fun ScheduleScreen(
                         color = TextSecondary
                     )
                 }
-                IconButton(onClick = { dashboardViewModel.loadWeeklyPlan() }) {
+                IconButton(
+                    onClick = {
+                        dashboardViewModel.loadWeeklyPlan()
+                        dashboardViewModel.loadWeeklyStats()
+                    }
+                ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Làm mới lịch tuần",
@@ -296,51 +306,171 @@ fun ScheduleScreen(
             }
         }
 
-        // TODO Chặng 2: thay số liệu thống kê tuân thủ tuần bằng dữ liệu thật từ daily_progress
         item {
+            val stats = state.weeklyStats
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = HealthyGreenPrimary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Tổng kết kỷ luật tuần (Mẫu — Chặng 2 nối DB)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = HealthyGreenDark)
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf("T2" to true, "T3" to true, "T4" to true, "T5" to false, "T6" to false, "T7" to false, "CN" to false).forEach { (day, isDone) ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(day, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Surface(
-                                    modifier = Modifier.size(30.dp),
-                                    shape = RoundedCornerShape(15.dp),
-                                    color = if (isDone) HealthyGreenLight else Color.White,
-                                    border = if (isDone) null else BorderStroke(1.dp, BorderSubtle)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        if (isDone) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = HealthyGreenPrimary, modifier = Modifier.size(16.dp))
-                                        } else {
-                                            Text("•", color = TextSecondary, fontSize = 14.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = HealthyGreenPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Tổng kết kỷ luật tuần này",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = HealthyGreenDark
+                            )
+                        }
+                        if (stats != null && stats.weekStartDate.isNotBlank()) {
+                            Text(
+                                text = "${stats.weekStartDate.takeLast(2)}/${stats.weekStartDate.substring(5, 7)} – ${stats.weekEndDate.takeLast(2)}/${stats.weekEndDate.substring(5, 7)}",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    when {
+                        state.isWeeklyStatsLoading && stats == null -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    color = HealthyGreenPrimary,
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.5.dp
+                                )
+                            }
+                        }
+                        state.weeklyStatsError != null && stats == null -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = state.weeklyStatsError ?: "Không tải được thống kê tuần",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(onClick = { dashboardViewModel.loadWeeklyStats() }) {
+                                    Text("Thử lại", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        stats != null -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                stats.days.forEach { day ->
+                                    val circleBg = when (day.status) {
+                                        "COMPLETED" -> HealthyGreenLight
+                                        "PARTIAL" -> StepsOrangeLight
+                                        "TODAY_IN_PROGRESS" -> WaterBlueLight
+                                        "MISSED" -> Color(0xFFFFEBEE)
+                                        else -> Color.White
+                                    }
+                                    val borderStroke = when (day.status) {
+                                        "TODAY_IN_PROGRESS" -> BorderStroke(1.5.dp, WaterBlue)
+                                        "FUTURE", "INACTIVE" -> BorderStroke(1.dp, BorderSubtle)
+                                        else -> null
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            day.dayLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (day.status == "TODAY_IN_PROGRESS") FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (day.status == "TODAY_IN_PROGRESS") WaterBlue else TextSecondary
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Surface(
+                                            modifier = Modifier.size(32.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = circleBg,
+                                            border = borderStroke
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                when (day.status) {
+                                                    "COMPLETED" -> Icon(
+                                                        Icons.Default.CheckCircle,
+                                                        contentDescription = "Hoàn thành",
+                                                        tint = HealthyGreenPrimary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    "PARTIAL" -> Text(
+                                                        "${day.completionRate.toInt()}%",
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = StepsOrange
+                                                    )
+                                                    "TODAY_IN_PROGRESS" -> Icon(
+                                                        Icons.Default.Schedule,
+                                                        contentDescription = "Hôm nay",
+                                                        tint = WaterBlue,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    "MISSED" -> Icon(
+                                                        Icons.Default.Close,
+                                                        contentDescription = "Bỏ lỡ",
+                                                        tint = Color(0xFFD32F2F),
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    else -> Text("•", color = TextSecondary, fontSize = 14.sp)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = Color(0xFFF1F1F1))
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Text(
+                                "• Chuỗi kỷ luật (Streak): ${stats.currentStreak} ngày liên tiếp 🔥",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "• Hoàn thành trung bình tuần: ${stats.averageCompletionRate}% (${stats.activeDaysCount} ngày hoạt động)",
+                                fontSize = 13.sp,
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "• Check-in đúng giờ (x2): ${stats.onTimeCheckInRate}% (${stats.totalMainChecksInWeek} lượt check)",
+                                fontSize = 13.sp,
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "• Nước TB: ${stats.averageWaterMl} ml/ngày • Bước chân TB: ${stats.averageSteps} bước/ngày",
+                                fontSize = 13.sp,
+                                color = TextPrimary
+                            )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("• Chuỗi ngày hoàn thành (Streak): 3 ngày liên tiếp 🔥", fontSize = 13.sp, color = TextPrimary)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("• Tỷ lệ check-in đúng giờ: 85%", fontSize = 13.sp, color = TextPrimary)
                 }
             }
         }

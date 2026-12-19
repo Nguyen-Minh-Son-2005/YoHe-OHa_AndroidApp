@@ -5,6 +5,7 @@ import com.nguyenminhson.yoheoha.data.local.entity.QuantitativeEntity
 import com.nguyenminhson.yoheoha.data.local.entity.TaskEntity
 import com.nguyenminhson.yoheoha.data.model.*
 import com.nguyenminhson.yoheoha.data.repository.DashboardRepository
+import com.nguyenminhson.yoheoha.notification.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,8 +16,38 @@ import org.junit.Test
 
 class DashboardViewModelTest {
 
+    private class FakeReminderScheduler : ReminderScheduler {
+        var syncCallCount = 0
+        val cancelledTaskIds = mutableListOf<String>()
+        val notifiedMiniEventIds = mutableListOf<String>()
+        var cancelAllCount = 0
+
+        override fun syncDailyReminders(
+            mainTasks: List<MainTaskDto>,
+            miniEvents: List<MainTaskDto>,
+            dayBoundaryTime: String
+        ) {
+            syncCallCount++
+        }
+
+        override fun notifyImmediateMiniEventIfNew(miniEvent: MainTaskDto?) {
+            if (miniEvent != null && miniEvent.id.isNotBlank()) {
+                notifiedMiniEventIds.add(miniEvent.id)
+            }
+        }
+
+        override fun cancelForTask(taskId: String) {
+            cancelledTaskIds.add(taskId)
+        }
+
+        override fun cancelAll() {
+            cancelAllCount++
+        }
+    }
+
     private class FakeDashboardRepository(
         var dashboardResult: Result<DashboardResponse> = Result.success(DashboardResponse()),
+        var weeklyStatsResult: Result<WeeklyStatsResponse> = Result.success(WeeklyStatsResponse()),
         var incrementHandler: (String, Int?) -> Result<IncrementQuantitativeResponse> = { _, _ ->
             Result.failure(UnsupportedOperationException("Not configured"))
         },
@@ -34,6 +65,7 @@ class DashboardViewModelTest {
         override suspend fun fetchTodayDashboard(): Result<DashboardResponse> = dashboardResult
         override suspend fun getWeeklyPlan(): Result<WeeklyPlanResponse> =
             Result.failure(UnsupportedOperationException())
+        override suspend fun getWeeklyStats(): Result<WeeklyStatsResponse> = weeklyStatsResult
 
         override suspend fun checkMainTask(taskId: String): Result<CheckTaskResponse> {
             checkTaskCallCount++
@@ -76,13 +108,15 @@ class DashboardViewModelTest {
 
     private fun buildVm(
         repo: FakeDashboardRepository,
-        clock: () -> Long = { 1000L }
+        clock: () -> Long = { 1000L },
+        scheduler: ReminderScheduler? = null
     ): DashboardViewModel {
         return DashboardViewModel(
             dashboardRepository = repo,
             elapsedRealtimeProvider = clock,
             customScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            autoLoadOnInit = false
+            autoLoadOnInit = false,
+            reminderScheduler = scheduler
         )
     }
 
@@ -230,5 +264,53 @@ class DashboardViewModelTest {
         assertNotNull(alert)
         assertEquals("Không thể check-in nhiệm vụ", alert?.title)
         assertEquals("Chưa đến thời gian thực hiện nhiệm vụ này", alert?.message)
+    }
+
+    @Test
+    fun loadWeeklyStats_andCheckTaskSpawnedMiniEvent_updateStateAndTriggerNotifications() {
+        val scheduler = FakeReminderScheduler()
+        val spawned = MainTaskDto(
+            id = "mini-spawned",
+            taskName = "Hít thở hộp 4 nhịp",
+            taskType = "MINI_EVENT",
+            status = "ONGOING",
+            durationMinutes = 15,
+            remainingSeconds = 900
+        )
+        val repo = FakeDashboardRepository(
+            weeklyStatsResult = Result.success(
+                WeeklyStatsResponse(
+                    weekStartDate = "2026-12-14",
+                    weekEndDate = "2026-12-20",
+                    currentStreak = 3,
+                    averageCompletionRate = 82.5f,
+                    onTimeCheckInRate = 75,
+                    totalMainChecksInWeek = 8,
+                    averageWaterMl = 1900,
+                    averageSteps = 7500,
+                    activeDaysCount = 5
+                )
+            ),
+            checkTaskResult = Result.success(
+                CheckTaskResponse(
+                    message = "Hoàn thành!",
+                    pointsAwarded = 20,
+                    task = MainTaskDto(id = "task-lunch", taskName = "Bữa trưa", status = "COMPLETED"),
+                    spawnedMiniEvent = spawned
+                )
+            )
+        )
+        val vm = buildVm(repo, scheduler = scheduler)
+        vm.loadDashboard()
+        assertEquals(1, scheduler.syncCallCount)
+
+        vm.loadWeeklyStats()
+        assertEquals(3, vm.dashboardUiState.value.weeklyStats?.currentStreak)
+        assertEquals(82.5f, vm.dashboardUiState.value.weeklyStats?.averageCompletionRate ?: 0f, 0.01f)
+
+        vm.checkTask("task-lunch")
+        assertTrue("task-lunch" in scheduler.cancelledTaskIds)
+        assertTrue("mini-spawned" in scheduler.notifiedMiniEventIds)
+        assertEquals("mini-spawned", vm.dashboardUiState.value.activeMiniEvent?.id)
     }
 }

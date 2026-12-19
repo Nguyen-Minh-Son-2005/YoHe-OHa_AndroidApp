@@ -22,6 +22,10 @@ class SessionManager(context: Context) {
         private const val KEY_USER_NICKNAME = "user_nickname"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
+        private const val KEY_SCHEDULED_REMINDER_KEYS = "scheduled_reminder_keys"
+        private const val KEY_NOTIFIED_MINI_EVENT_IDS = "notified_mini_event_ids"
+        private const val MAX_TRACKED_MINI_EVENT_IDS = 30
 
         private val _sessionExpiredEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val sessionExpiredEvents: SharedFlow<Unit> = _sessionExpiredEvents.asSharedFlow()
@@ -65,6 +69,47 @@ class SessionManager(context: Context) {
         } else {
             authPrefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
         }
+    }
+
+    fun hasAskedNotificationPermission(): Boolean {
+        return settingsPrefs.getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false)
+    }
+
+    fun setAskedNotificationPermission(asked: Boolean) {
+        settingsPrefs.edit().putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, asked).apply()
+    }
+
+    fun getScheduledReminderKeys(): Set<String> {
+        return settingsPrefs.getStringSet(KEY_SCHEDULED_REMINDER_KEYS, emptySet())?.toSet()
+            ?: emptySet()
+    }
+
+    fun saveScheduledReminderKeys(keys: Set<String>) {
+        settingsPrefs.edit().putStringSet(KEY_SCHEDULED_REMINDER_KEYS, keys.toSet()).apply()
+    }
+
+    fun getNotifiedMiniEventIds(): Set<String> {
+        val raw = settingsPrefs.getString(KEY_NOTIFIED_MINI_EVENT_IDS, "") ?: ""
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    fun hasNotifiedMiniEvent(eventId: String): Boolean {
+        if (eventId.isBlank()) return true
+        return eventId in getNotifiedMiniEventIds()
+    }
+
+    fun markMiniEventNotified(eventId: String) {
+        if (eventId.isBlank()) return
+        val raw = settingsPrefs.getString(KEY_NOTIFIED_MINI_EVENT_IDS, "") ?: ""
+        val ordered = raw.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != eventId }
+            .toMutableList()
+        ordered.add(eventId)
+        val trimmed = ordered.takeLast(MAX_TRACKED_MINI_EVENT_IDS)
+        settingsPrefs.edit()
+            .putString(KEY_NOTIFIED_MINI_EVENT_IDS, trimmed.joinToString(","))
+            .apply()
     }
 
     fun isLoggedIn(): Boolean {

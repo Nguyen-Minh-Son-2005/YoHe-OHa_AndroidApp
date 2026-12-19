@@ -67,6 +67,7 @@ data class QuantitativeTaskDto(
 data class DashboardResponse(
     @SerializedName("date") val date: String = "",
     @SerializedName("currentTime") val currentTime: String = "",
+    @SerializedName("dayBoundaryTime") val dayBoundaryTime: String = "04:30",
     @SerializedName("message") val message: SystemMessageDto = SystemMessageDto(),
     @SerializedName("progress") val progress: ProgressDto = ProgressDto(),
     @SerializedName("quantitativeTasks") val quantitativeTasks: List<QuantitativeTaskDto> = emptyList(),
@@ -94,6 +95,30 @@ data class WeeklyPlanResponse(
     @SerializedName("weeklyWarnings") val weeklyWarnings: List<String> = emptyList()
 )
 
+data class WeeklyDayStatDto(
+    @SerializedName("date") val date: String = "",
+    @SerializedName("dayOfWeek") val dayOfWeek: Int = 1,
+    @SerializedName("dayLabel") val dayLabel: String = "",
+    @SerializedName("status") val status: String = "FUTURE",
+    @SerializedName("completionRate") val completionRate: Float = 0f,
+    @SerializedName("requiredTasksTotal") val requiredTasksTotal: Int = 0,
+    @SerializedName("requiredTasksCompleted") val requiredTasksCompleted: Int = 0,
+    @SerializedName("isStreakQualified") val isStreakQualified: Boolean = false
+)
+
+data class WeeklyStatsResponse(
+    @SerializedName("weekStartDate") val weekStartDate: String = "",
+    @SerializedName("weekEndDate") val weekEndDate: String = "",
+    @SerializedName("currentStreak") val currentStreak: Int = 0,
+    @SerializedName("averageCompletionRate") val averageCompletionRate: Float = 0f,
+    @SerializedName("onTimeCheckInRate") val onTimeCheckInRate: Int = 0,
+    @SerializedName("totalMainChecksInWeek") val totalMainChecksInWeek: Int = 0,
+    @SerializedName("averageWaterMl") val averageWaterMl: Int = 0,
+    @SerializedName("averageSteps") val averageSteps: Int = 0,
+    @SerializedName("activeDaysCount") val activeDaysCount: Int = 0,
+    @SerializedName("days") val days: List<WeeklyDayStatDto> = emptyList()
+)
+
 data class CheckTaskRequest(
     @SerializedName("clientTime") val clientTime: String? = null,
     @SerializedName("clientEventId") val clientEventId: String? = null
@@ -108,7 +133,8 @@ data class CheckTaskResponse(
     @SerializedName("vaultPointsReleased") val vaultPointsReleased: Int = 0,
     @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
     @SerializedName("task") val task: MainTaskDto,
-    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null,
+    @SerializedName("spawnedMiniEvent") val spawnedMiniEvent: MainTaskDto? = null
 )
 
 data class IncrementQuantitativeRequest(
@@ -139,5 +165,6 @@ data class CompleteMiniEventResponse(
     @SerializedName("isVaultUnlocked") val isVaultUnlocked: Boolean = false,
     @SerializedName("alreadyProcessed") val alreadyProcessed: Boolean = false,
     @SerializedName("task") val task: MainTaskDto,
-    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null
+    @SerializedName("updatedProgress") val updatedProgress: ProgressDto? = null,
+    @SerializedName("spawnedMiniEvent") val spawnedMiniEvent: MainTaskDto? = null
 )
